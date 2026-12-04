@@ -1,0 +1,264 @@
+[
+  {
+    "id": 15,
+    "before": {
+      "greedy": 0.165,
+      "smart": 0.52,
+      "late": 0.12093023255813953,
+      "depth": 4,
+      "count": 5,
+      "solvable": 3,
+      "unknown": 0,
+      "nodes": 58
+    },
+    "after": {
+      "greedy": 0.22,
+      "smart": 0.56,
+      "late": 0.78,
+      "depth": 5,
+      "count": 5,
+      "solvable": 4,
+      "unknown": 0,
+      "nodes": 80
+    },
+    "replicate": {
+      "greedy": 0.25,
+      "smart": 0.57,
+      "late": 0.7772020725388601,
+      "depth": 5
+    },
+    "seed": 47897318
+  },
+  {
+    "id": 40,
+    "before": {
+      "greedy": 0.49,
+      "smart": 0.63,
+      "late": 0.5107913669064749,
+      "depth": 3,
+      "count": 6,
+      "solvable": 3,
+      "unknown": 0,
+      "nodes": 130
+    },
+    "after": {
+      "greedy": 0.19,
+      "smart": 0.75,
+      "late": 0.6042780748663101,
+      "depth": 4,
+      "count": 6,
+      "solvable": 5,
+      "unknown": 0,
+      "nodes": 358
+    },
+    "replicate": {
+      "greedy": 0.155,
+      "smart": 0.67,
+      "late": 0.6485148514851485,
+      "depth": 4
+    },
+    "seed": 42945067
+  },
+  {
+    "id": 56,
+    "before": {
+      "greedy": 0.35,
+      "smart": 1,
+      "late": 0.1,
+      "depth": 6,
+      "count": 6,
+      "solvable": 6,
+      "unknown": 0,
+      "nodes": 128
+    },
+    "after": {
+      "greedy": 0.89,
+      "smart": 1,
+      "late": 0.5454545454545454,
+      "depth": 4,
+      "count": 6,
+      "solvable": 6,
+      "unknown": 0,
+      "nodes": 96
+    },
+    "replicate": {
+      "greedy": 0.875,
+      "smart": 1,
+      "late": 0.88,
+      "depth": 4
+    },
+    "seed": 46114029,
+    "variant": {
+      "queueMix": 0.12
+    }
+  },
+  {
+    "id": 63,
+    "before": {
+      "greedy": 0.19,
+      "smart": 1,
+      "late": 0.3950617283950617,
+      "depth": 4,
+      "count": 7,
+      "solvable": 7,
+      "unknown": 0,
+      "nodes": 119
+    },
+    "after": {
+      "greedy": 0.715,
+      "smart": 1,
+      "late": 0.6140350877192983,
+      "depth": 4,
+      "count": 8,
+      "solvable": 8,
+      "unknown": 0,
+      "nodes": 237
+    },
+    "replicate": {
+      "greedy": 0.725,
+      "smart": 1,
+      "late": 0.5272727272727272,
+      "depth": 4
+    },
+    "seed": 80953925,
+    "variant": {
+      "queueMix": 0,
+      "blockWeight": 0.16999999999999998,
+      "stockRange": 1,
+      "keepPair": false,
+      "colorNoise": 3.5
+    }
+  },
+  {
+    "id": 81,
+    "before": {
+      "greedy": 0.295,
+      "smart": 1,
+      "late": 0.3971631205673759,
+      "depth": 5,
+      "count": 6,
+      "solvable": 6,
+      "unknown": 0,
+      "nodes": 134
+    },
+    "after": {
+      "greedy": 0.755,
+      "smart": 0.98,
+      "late": 0.3137254901960784,
+      "depth": 5,
+      "count": 8,
+      "solvable": 8,
+      "unknown": 0,
+      "nodes": 168
+    },
+    "replicate": {
+      "greedy": 0.82,
+      "smart": 0.99,
+      "late": 0.32432432432432434,
+      "depth": 5
+    },
+    "seed": 49043466,
+    "variant": {
+      "queueMix": 0.255
+    }
+  },
+  {
+    "id": 85,
+    "before": {
+      "greedy": 0.12,
+      "smart": 0.03,
+      "late": 0.6813186813186813,
+      "depth": 8,
+      "count": 7,
+      "solvable": 4,
+      "unknown": 0,
+      "nodes": 403
+    },
+    "after": {
+      "greedy": 0.265,
+      "smart": 0.6,
+      "late": 0.8449197860962567,
+      "depth": 7,
+      "count": 6,
+      "solvable": 5,
+      "unknown": 0,
+      "nodes": 112
+    },
+    "replicate": {
+      "greedy": 0.335,
+      "smart": 0.64,
+      "late": 0.757396449704142,
+      "depth": 7
+    },
+    "seed": 48071861
+  },
+  {
+    "id": 91,
+    "before": {
+      "greedy": 0.045,
+      "smart": 0.76,
+      "late": 0.13488372093023257,
+      "depth": 6,
+      "count": 7,
+      "solvable": 7,
+      "unknown": 0,
+      "nodes": 140
+    },
+    "after": {
+      "greedy": 0.76,
+      "smart": 1,
+      "late": 0.3958333333333333,
+      "depth": 3,
+      "count": 9,
+      "solvable": 9,
+      "unknown": 0,
+      "nodes": 171
+    },
+    "replicate": {
+      "greedy": 0.725,
+      "smart": 1,
+      "late": 0.32727272727272727,
+      "depth": 3
+    },
+    "seed": 80985605,
+    "variant": {
+      "queueMix": 0,
+      "blockWeight": 0.67,
+      "stockRange": 1,
+      "keepPair": false
+    }
+  },
+  {
+    "id": 98,
+    "before": {
+      "greedy": 0.22,
+      "smart": 1,
+      "late": 0.7115384615384616,
+      "depth": 6,
+      "count": 3,
+      "solvable": 3,
+      "unknown": 0,
+      "nodes": 63
+    },
+    "after": {
+      "greedy": 0.78,
+      "smart": 1,
+      "late": 0,
+      "depth": 5,
+      "count": 8,
+      "solvable": 8,
+      "unknown": 0,
+      "nodes": 144
+    },
+    "replicate": {
+      "greedy": 0.79,
+      "smart": 1,
+      "late": 0,
+      "depth": 5
+    },
+    "seed": 43587288,
+    "variant": {
+      "queueMix": 0.12
+    }
+  }
+]

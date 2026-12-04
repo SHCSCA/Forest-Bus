@@ -1,0 +1,10 @@
+{
+  "deviceOrientation": "portrait",
+  "openDataContext": "open-data",
+  "subpackages": [
+    {"name":"gallery","root":"packs/gallery/"},
+    {"name":"worlds","root":"packs/worlds/"},
+    {"name":"line23","root":"packs/line23/"},
+    {"name":"voice-ext","root":"packs/voice-ext/"}
+  ]
+}
