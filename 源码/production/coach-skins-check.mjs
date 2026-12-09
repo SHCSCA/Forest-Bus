@@ -4,26 +4,28 @@ import {colors, dispatch, initial, vehicle} from '../src/core.mjs';
 import {bus} from '../src/paint-sprites.mjs';
 import {applySaveEvent} from '../src/save-economy.mjs';
 import {normalizeProfile} from '../src/save-profile.mjs';
-import {busSkins, vehicleArtwork, vehicleSkin} from '../src/skins.mjs';
+import {busSkins,coachPortrait,vehicleArtwork,vehicleSkin,wearing} from '../src/skins.mjs';
 import {deck,media,surface} from './game-surface.mjs';
 
 const legacy={unlocked:['oak','lights'],equippedBody:'oak',equippedTop:'lights'};
 const migrated=normalizeProfile({skins:legacy,tickets:54});
-assert.equal(migrated.skins.equipped,'oak');
+assert.deepEqual(migrated.skins.equippedByColor,{blue:'oak'});
 assert.deepEqual(migrated.skins.unlocked,['default','oak','lights']);
 assert.equal(migrated.tickets,54);
-assert.equal(normalizeProfile({skins:{...legacy,equippedBody:'missing'}}).skins.equipped,'lights');
-assert.equal(normalizeProfile({skins:{...legacy,equipped:''}}).skins.equipped,'');
+assert.deepEqual(normalizeProfile({skins:{...legacy,equippedBody:'missing'}}).skins.equippedByColor,{purple:'lights'});
+assert.deepEqual(normalizeProfile({skins:{...legacy,equipped:''}}).skins.equippedByColor,{});
+const badSlots={unlocked:['oak','sakura'],equippedByColor:{red:'oak',blue:'oak',green:'lotus',broken:'sakura'}};
+assert.deepEqual(normalizeProfile({skins:badSlots}).skins.equippedByColor,{blue:'oak'});
 
 const buyer=normalizeProfile({tickets:520});
 assert.equal(applySaveEvent(buyer,{kind:'skin',mode:'equip',id:'candy'}).ok,false);
 assert.equal(applySaveEvent(buyer,{kind:'skin',mode:'buy',id:'candy'}).ok,true);
 assert.equal(buyer.tickets,0);
-assert.equal(buyer.skins.equipped,'candy');
+assert.deepEqual(buyer.skins.equippedByColor,{yellow:'candy'});
 assert.equal(applySaveEvent(buyer,{kind:'skin',mode:'buy',id:'candy'}).ok,true);
 assert.equal(buyer.tickets,0);
 assert.equal(applySaveEvent(buyer,{kind:'skin',mode:'equip',id:''}).ok,true);
-assert.equal(buyer.skins.equipped,'');
+assert.deepEqual(buyer.skins.equippedByColor,{});
 assert.ok(buyer.skins.unlocked.includes('candy'));
 assert.equal(applySaveEvent(buyer,{kind:'skin',mode:'buy',id:'lights'}).ok,false);
 
@@ -83,7 +85,7 @@ function observe(game) {
 
 const unlocked=busSkins.map(design=>design.id);
 function sawDesign(seen,design){
-  if(design.artwork)return seen.has(load(design.artwork));
+  if(design.artwork)return seen.has(load(coachPortrait(design)));
   return ['green','purple'].every(color=>seen.has(load('vehicles/4-right-'+color+'.webp')));
 }
 const small=surface({width:375,height:667,profile:{skins:{unlocked}}});
@@ -103,15 +105,31 @@ for(const design of busSkins){
   small.tick(220);
   assert.ok(sawDesign(shown,design),design.name+' detail uses its own image');
   small.tap('skinEquip',design.id);
-  assert.equal(small.view().profile.skins.equipped,design.id);
+  assert.ok(wearing(small.view().profile.skins.equippedByColor,design.id));
   if(screenshots&&design.id==='lights')small.photo('02-猫头鹰车皮详情');
   small.tap('close');
   assert.equal(small.view().panel.tab,'skins');
   assert.ok(small.target('previewSkin',design.id));
 }
 small.tap('skinEquip','crown');
-assert.equal(small.view().profile.skins.equipped,'');
-assert.equal(small.memory.get('snapshot-v1').progress.skins.equipped,'');
+const five=Object.fromEntries(busSkins.filter(skin=>skin.color).map(skin=>[skin.color,skin.id]));
+assert.deepEqual(small.view().profile.skins.equippedByColor,five);
+assert.deepEqual(small.memory.get('snapshot-v1').progress.skins.equippedByColor,five);
+small.tap('skinEquip','candy');
+const restored=surface({snapshot:small.memory.get('snapshot-v1')});
+restored.tick(2100);
+for(const design of busSkins.filter(skin=>skin.color)){
+  const worn=vehicleSkin(restored.view().profile.skins.equippedByColor,design.color);
+  assert.equal(worn?.id??'',design.id==='candy'?'':design.id);
+}
+restored.station(4);
+const seenAfterRestart=observe(restored);
+restored.tick(160);
+for(const car of restored.view().level.vehicles){
+  const style=vehicleSkin(restored.view().profile.skins.equippedByColor,car.color);
+  const key=vehicleArtwork(style,car.cap,car.dir)??'vehicles/'+car.cap+'-'+(car.dir==='left'?'right':car.dir)+'-'+car.color+'.webp';
+  if(!car.blind&&!car.garage)assert.ok(seenAfterRestart.has(load(key)),key);
+}
 assert.ok(small.memory.get('snapshot-v1').progress.skins.unlocked.includes('crown'));
 
 for(const [index,design] of busSkins.filter(skin=>skin.color).entries()){

@@ -24,7 +24,7 @@ const {clamp, makeStage, mapEnd, mapNode, rewardPosition, width}=require("./layo
 const {createParticles,smooth}=require("./effects.js");
 const {castNotes, inventoryCount, landmarkRequirement, stationStars, stationWorlds, streakTier,worldComplete}=require("./station.js");
 const {coffeeState,freeRetry,timedService,restoreTimer}=require("./energy.js");
-const {findSkin}=require("./skins.js");
+const {findSkin,hasWorn,wearing}=require("./skins.js");
 const {createHomeCamera}=require("./panorama.js");
 const {createHomeGuide,drawHomeGuide}=require("./home-guide.js");
 const {createPerfGuard}=require("./perf-guard.js");
@@ -254,7 +254,7 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
     const timed=timedService(level,date,isPractice),savedTimer=resume?run?.timer:null;
     runTimer=timed?{...restoreTimer(savedTimer),last:t,lastSaved:t,lastSecond:null,warned:false,warningAt:-Infinity}:null;
     boardPauseAt=null;
-    if(level.id>=101||profile.skins.equipped)preloadPack('line23');
+    if(level.id>=101||hasWorn(profile.skins.equippedByColor))preloadPack('line23');
     if(homeShowcase){homeShowcase=false;au.tour?.(0);}
     history=resume&&run?.id===level.id && Array.isArray(run.history)?run.history:[];
     screen='game';panel=null;parentPanel=null;done=false;magnetPick=false;lostSelection=null;
@@ -949,8 +949,9 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
       case 'skinEquip':case 'skinBuy':{
         const selected=findSkin(value);
         if(!selected)return;
-        const equipped=profile.skins.equipped===value;
-        const result=saves.act({kind:'skin',mode:action==='skinBuy'?'buy':'equip',id:equipped?'':value});
+        const equipped=wearing(profile.skins.equippedByColor,value);
+        const mode=action==='skinBuy'?'buy':equipped?'remove':'equip';
+        const result=saves.act({kind:'skin',mode,id:value});
         if(result.ok){
           if(!equipped)preloadPack('line23',true);
           au.play('decor');
@@ -1214,7 +1215,7 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
     }
     if(screen==='home'){
       if(!panel&&t>=splashUntil+1100)preloadPack('worlds');
-      if(profile.skins.equipped||profile.cleared.includes(85))preloadPack('line23');
+      if(hasWorn(profile.skins.equippedByColor)||profile.cleared.includes(85))preloadPack('line23');
     }
     updateTimer();
     if(screen==='game'&&boardPauseAt===null) {

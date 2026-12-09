@@ -1,6 +1,6 @@
-# 森林巴士站 3.4.11 源码
+# 森林巴士站 3.4.12 源码
 
-装扮页提供五款分色角色车和一款双站联名车皮。角色车各有三种座位数和三张朝向原画，棋盘、泊位和发车共用同一套匹配规则。由关卡的上客事件驱动车窗占用和开关门，泊位与发车使用各款主题特效。旧存档保留原解锁和兑换记录。若旧存档同时穿戴车身与车顶装饰，升级后优先穿戴车身对应的新款。
+装扮页提供五款奶油甜品屋角色车和双站联名徽章。五种颜色独立穿脱，游戏重启后保留选择。棋盘、泊位和发车按颜色、方向和座位数使用同一套车皮。乘客依次进入一、二或三扇乘客窗。旧存档沿用已有解锁、兑换和穿戴记录。
 
 森光湖畔的车站收藏有 20 件，樱川温泉有 10 件。红狐伞和树冠光晕共用收藏，两站可以各自摆放。兑换后会回到首页自动定位。当前位置已摆了别的装扮时，确认页会显示将被替换的物品，玩家仍可从收藏重新摆放。
 
@@ -24,7 +24,8 @@
 - `src/station-vista.mjs` 绘制两座车站的满建全景。`src/vista-timing.mjs` 控制人物步行、停留和场景互动时长。`src/station-decor.mjs` 记录可摆放的收藏及其在场景中的位置。普通试玩按单站实际建设进度切换，全景预览使用独立演示进度。
 - `src/release-config.mjs` 汇总版本、资源分包、动画节奏和包体预算。温柔女声和动物站铃随主包提供，18 条辽宁口音指令生成的「东北老铁」独立放在 `voice-ext`。音频母带和制作说明在 [`production/masters/voice/`](production/masters/voice/东北报站-3.4.1.md)。
 - `src/game.mjs` 连接棋盘、教学、计时、界面、音效与微信接口。`src/panorama.mjs` 按等比画卷设定拖动范围，`src/energy.mjs` 管咖啡和计时，`src/skins.mjs` 管车皮解锁。
-- Gemini 的车皮图集与蓝熊冰块木匣原画位于 `production/masters/v3411/`。安装 `sharp` 后运行 `node production/export-coach-art.mjs`，会生成试玩 WebP、微信 PNG 和资源校验值。车皮随 `line23` 分包分发。
+- 奶油甜品屋的设定图、侧面和纵向座型图集位于 `production/masters/v3412/`。安装 `sharp` 后运行 `node production/export-coach-art.mjs`，会生成五幅商店立绘、45 张实局车图和微信资源校验值。车皮随 `line23` 分包分发。
+- 构建后运行 `node production/build-coach-preview.mjs dist` 可生成五色同场试玩页。点「继续」进入第 61 站，试玩进度保存在该页面的内存中。
 - `production/levels.json`、`production/pilot.json` 和 `production/line23.json` 保存三线关卡及验证路线。`production/line23.mjs` 可复现新增 80 站的生成结果。`production/fixtures/` 保存由旧版实际游戏入口生成的回归存档。
 - `assets/` 是试玩素材。两座等比全景位于 `assets/worlds/`，两个局内空景位于 `assets/line23/scenes/`。本版场景原画与构建资料在 `production/masters/v342/`。上一版四张空景原图位于 `production/masters/v341/`。动物录音的来源、授权及制作方法见[录音出处](production/masters/calls/录音出处.md)。
 - `wechat/` 是平台模板。仓库使用占位 AppID。构建体验版时，设置 `FOREST_WECHAT_APP_ID` 为有开发权限的小游戏 AppID，并在构建命令加入 `--trial`。默认广告位为空，构建可通过 `FOREST_WECHAT_REWARDED_AD` 配置激励广告位。主线过关静默提交排行榜成绩，玩家打开好友榜时才请求好友互动授权。旧云存档代码位于 `cloudfunctions/syncSave/`，构建只提供本地存档。

@@ -4,7 +4,7 @@ const {decorItems, memories, supplies}=require("./catalog.js");
 const {releaseConfig}=require("./release-config.js");
 const {normalizeStation}=require("./station.js");
 const {decorInSlot,normalizePlacedDecor,stationDecorPlace}=require("./station-decor.js");
-const {busSkins,findSkin,skinStatus}=require("./skins.js");
+const {busSkins,equippedSlots,findSkin,skinStatus}=require("./skins.js");
 
 
 
@@ -55,10 +55,7 @@ function normalizeProfile(raw={}, count=releaseConfig.totalStops) {
   const sourceSkins=data.skins||{};
   const unlocked=['default',...new Set((Array.isArray(sourceSkins.unlocked)?sourceSkins.unlocked:[])
     .filter(findSkin))];
-  const canEquip=id=>Boolean(findSkin(id)&&unlocked.includes(id));
-  // The old full-body paint takes precedence over a roof accessory.
-  const selected=sourceSkins.equipped??[sourceSkins.equippedBody,sourceSkins.equippedTop].find(canEquip);
-  const skins={unlocked,equipped:canEquip(selected)?selected:''};
+  const skins={unlocked,equippedByColor:equippedSlots(sourceSkins,unlocked)};
   const epoch=value=>bounded(value,Number.MAX_SAFE_INTEGER);
   const energy={count:bounded(data.energy?.count,5,5),updatedAt:epoch(data.energy?.updatedAt),infiniteUntil:epoch(data.energy?.infiniteUntil)};
   const placedDecor=normalizePlacedDecor(data.placedDecor,owned);

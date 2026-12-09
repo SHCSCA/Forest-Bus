@@ -6,7 +6,7 @@ import {releaseConfig} from './release-config.mjs';
 import {blueprintCount,landmarkReady,stationEffects,worldAvailable} from './station.mjs';
 import {decorAtStation,equippedInSlot,stationDecorPlace} from './station-decor.mjs';
 import {changeEnergy,coffeePrice} from './energy.mjs';
-import {findSkin,skinStatus} from './skins.mjs';
+import {findSkin,setWorn,skinStatus} from './skins.mjs';
 
 const memoryStops=new Set(memories.map(item=>item[0]));
 const bossSet=new Set(bossStops);
@@ -161,17 +161,21 @@ export function applySaveEvent(p,op,count=releaseConfig.totalStops) {
       unlockEarnedSkins(p);return accepted;
     case 'skin': {
       if(op.mode==='equip'&&op.id===''){
-        p.skins.equipped='';return accepted;
+        p.skins.equippedByColor={};return accepted;
       }
       const skin=findSkin(op.id);
-      if(!skin||!['equip','buy'].includes(op.mode))return refused;
+      if(!skin)return refused;
+      if(op.mode==='remove'){
+        setWorn(p.skins.equippedByColor,skin,false);return accepted;
+      }
+      if(!['equip','buy'].includes(op.mode))return refused;
       const status=skinStatus(p,skin.id);
       if(!status.available){
         if(op.mode!=='buy'||!status.price||p.tickets<status.price)return refused;
         p.tickets-=status.price;
       }
       if(!status.owned)p.skins.unlocked.push(skin.id);
-      p.skins.equipped=skin.id;
+      setWorn(p.skins.equippedByColor,skin,true);
       return accepted;
     }
     case 'resetStreak':p.streak=0;return accepted;

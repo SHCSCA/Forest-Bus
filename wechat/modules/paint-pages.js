@@ -7,7 +7,7 @@ const {clamp,mapEnd,mapNode,width}=require("./layout.js");
 const {smooth}=require("./effects.js");
 const {inventoryCount,stationStars}=require("./station.js");
 const {decorShelf,decorStatus}=require("./decor-scene.js");
-const {busSkins,skinStatus}=require("./skins.js");
+const {busSkins,coachPortrait,skinStatus,wearing}=require("./skins.js");
 const {line,cream,button,oval,contain,warm,label,art,pictogram,rect,cover,hint,round,forest}=require("./paint-kit.js");
 const {bus,headline,actor}=require("./paint-sprites.js");
 const {ticket}=require("./paint-yard.js");
@@ -127,7 +127,7 @@ function mapPage(c,media,v) {
 }
 function skinControl(profile,id) {
   const status=skinStatus(profile,id);
-  if(profile.skins.equipped===id)return {label:'卸下',action:'skinEquip',kind:'main'};
+  if(wearing(profile.skins.equippedByColor,id))return {label:'卸下',action:'skinEquip',kind:'main'};
   if(status.available)return {label:'穿戴',action:'skinEquip',kind:'cream'};
   if(status.price&&profile.tickets>=status.price)return {label:status.price+' 票',action:'skinBuy',kind:'cream'};
   return {label:status.price?status.price+' 票':'待解锁',action:null,kind:'silent'};
@@ -140,7 +140,10 @@ function drawSkinArtwork(c,media,design,x,y,w,h) {
     bus(c,media,{cap:4,color:'purple',dir:'left'},x+w*.72,y+h*.63,w*.48,h*.68,{plain:true,equipped:'crown'});
     return true;
   }
-  return contain(c,art(c,media,design.artwork),x+3,y+3,w-6,h-6);
+  const portrait=art(c,media,coachPortrait(design));
+  c.save();round(c,x,y,w,h,7);c.clip();
+  const ready=contain(c,portrait?.width?portrait:art(c,media,design.artwork),x,y,w,h);
+  c.restore();return ready;
 }
 
 function shopSkins(c,media,v,listY) {
@@ -159,7 +162,7 @@ function shopSkins(c,media,v,listY) {
   const y=pageFooter(c,stage);
   if(v.linePackState==='failed'){
     button(c,hitboxes,'重试车皮素材',76,y,223,30,'linePackRetry');
-  }else label(c,v.kind==='wechat'&&v.linePackState==='loading'?'正在下载车皮素材…':'点插画看大图 · 角色车皮装扮同色车辆',
+  }else label(c,v.kind==='wechat'&&v.linePackState==='loading'?'正在下载车皮素材…':'点插画看大图 · 五种颜色可分别穿戴',
     width/2,y+14,11,hint,{align:'center'});
 }
 
@@ -175,7 +178,7 @@ function drawDecorThumbnail(c,media,id,x,y,w,h) {
 function shopPage(c,media,v) {
   const stars=stationStars(v.profile.owned);
   const station=v.profile.activeWorld===2?'樱川温泉':'森光湖畔';
-  const top=pageTop(c,media,v,v.panel.tab==='decor'?station+'装扮':'装扮车皮',
+  const top=pageTop(c,media,v,v.panel.tab==='decor'?station+'装扮':v.panel.tab==='skins'?releaseConfig.coaches.collection:'装扮车皮',
     v.profile.tickets+' 张车票'+(stars?' · '+stars+' 星 · 通关额外 '+(stars*5)+'%':''))+8;
   const {hitboxes,panel,profile,stage}=v;
   const options=[['车站收藏','decor'],['巴士车皮','skins'],['调度补给','supplies']];

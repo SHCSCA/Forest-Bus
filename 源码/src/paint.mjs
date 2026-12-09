@@ -8,7 +8,7 @@ import {chapters,regularStops} from './core.mjs';
 import {clamp,rewardPosition,width} from './layout.mjs';
 import {easeOutBack,smooth} from './effects.mjs';
 import {releaseConfig} from './release-config.mjs';
-import {findSkin} from './skins.mjs';
+import {findSkin,hasWorn,wearing} from './skins.mjs';
 import {castNotes,inventoryCount} from './station.mjs';
 import {line,cream,themePaper,button,hitList,oval,titles,paper,contain,warm,wood,label,art,pictogram,rect,lines,cover,hint,round} from './paint-kit.mjs';
 import {headline,actor} from './paint-sprites.mjs';
@@ -48,7 +48,7 @@ function gameBoard(c,media,view) {
   label(c,chapter.clock+'   '+category+'   '+count+' 位候车',23,stage.headerY+34,10.1,'#735434',{max:headerTextW});
   const controls=stage.controlsY;
   if(timerVisible)drawTimer(c,view,headW);
-  if((scene||view.profile.skins.equipped)&&view.linePackState==='failed')
+  if((scene||hasWorn(view.profile.skins.equippedByColor))&&view.linePackState==='failed')
     button(c,hitboxes,'重试素材',87,controls+1,68,25,'linePackRetry');
   button(c,hitboxes,'',183,controls,39,30,'clue',null,'cream','clue');
   button(c,hitboxes,'',229,controls,39,30,'map',null,'cream','map');
@@ -335,7 +335,7 @@ export function render(context,v,media) {
     } else if(panel.name==='skinPreview') {
       const design=findSkin(panel.id);
       const control=skinControl(v.profile,panel.id);
-      const equipped=v.profile.skins.equipped===panel.id;
+      const equipped=wearing(v.profile.skins.equippedByColor,panel.id);
       const caption=design.driver+' · '+(equipped?'已穿戴':design.requirement);
       const actions=control.action?[{...control,value:panel.id}]:[{label:'返回',action:'close'}];
       card(c,v,design.name,caption,actions,{h:366,close:true});

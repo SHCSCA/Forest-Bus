@@ -6,10 +6,12 @@ const {clamp,width}=require("./layout.js");
 const {easeOutBack,smooth}=require("./effects.js");
 const {socialBeat,socialRole}=require("./actors.js");
 const {castNotes,inventoryCount}=require("./station.js");
-const {vehicleSkin}=require("./skins.js");
+const {hasWorn,vehicleSkin}=require("./skins.js");
+const {creamPuff,sugarBerry,sugarHeart}=require("./coach-effects.js");
 const {speech,skin,line,pressScale,themePaper,oval,contain,warm,arrow,label,art,pictogram,themeRoad,rect,badgeMark,round}=require("./paint-kit.js");
 const {area,parkPos,queuePos,bayPos}=require("./board-layout.js");
 const {bus,coachDoorAtBay,liveActor,riderSeed,exchangeTicket,replyLine,actor,drawKeyToken}=require("./paint-sprites.js");
+
 
 
 
@@ -182,7 +184,7 @@ function berthStretch(parked,t,reduce) {
 
 function road(c,media,view) {
   const {level,visual,state,stage,t,reduce}=view;
-  const equipped=view.profile?.skins?.equipped;
+  const equipped=view.profile?.skins?.equippedByColor;
   const dy=stage.road;
   const rain=level.id>=151;
   c.fillStyle=rain?'#637f7f':level.id>=101?'#848078':themeRoad[level.theme];c.fillRect(0,dy,width,100);
@@ -236,14 +238,14 @@ function road(c,media,view) {
       const style=vehicleSkin(equipped,car.color);
       const arrived=t-(parked.landed??-Infinity);
       const boarded=t-(parked.boarded??-Infinity);
-      const settle=capEffect[car.cap].stop;
+      const settle=releaseConfig.coaches.stop[car.cap];
       const closing=parked.closeAt===undefined?0:reduce?1:smooth((t-parked.closeAt)/Math.max(1,parked.leaveAt-parked.closeAt));
       const opened=reduce?1:smooth(arrived/(car.cap===6?106:78));
       const crown=car.blind&&!visual.revealed.has(car.id)?0:view.streak;
       if(style?.color&&!reduce&&arrived<settle){
         const u=clamp(arrived/settle);
         c.save();c.globalAlpha=(1-u)*.81;
-        skinTrail(c,style.id,x+19+u*5,y-8-u*6,3.6,slot,t);
+        creamPuff(c,x-18-u*5,y+19-u*5,2.3+2.6*u);
         c.restore();
       }
       const landing=style?.color&&!reduce&&arrived<settle?.085*Math.sin(Math.PI*clamp(arrived/settle)):0;
@@ -255,7 +257,8 @@ function road(c,media,view) {
         const door=coachDoorAtBay(c,media,car,{x,y},equipped,stretch);
         const u=clamp(boarded/150);
         c.save();c.globalAlpha=(1-u)*.86;
-        skinTrail(c,style.id,door.x+7*u,door.y-9-8*u,2.1+u*1.4,parked.load,t);
+        sugarHeart(c,door.x+5*u,door.y-9-9*u,2.3+u);
+        starGlint(c,door.x-3-u*4,door.y-5-6*u,2.2,'#ffdb7a');
         c.restore();
       }
     }
@@ -340,7 +343,7 @@ function yard(c,media,view) {
     const shake=reduce?1:hint?.car===car.id&&t<hint.until?clamp((t-hint.at)/260):heldLock?clamp((view.preview.age??0)/260):1;
     const chainRattle=Math.sin(shake*Math.PI*10)*(1-shake)*.24;
     bus(c,media,car,p.x+dx*shove,p.y+dy*shove,w,h,{lit,hidden,scale,curtain,garage,crown:view.streak,shineAt:reduce?undefined:t,
-      ...view.profile?.skins,chainId,keyId,chainRattle});
+      equipped:view.profile?.skins?.equippedByColor,chainId,keyId,chainRattle});
     if(garage!==undefined)c.restore();
     if(view.clue?.id===car.id){
       c.save();
@@ -481,8 +484,9 @@ function blockFeedback(c,media,view) {
     const x=clamp(nose.x-61,9,244),y=clamp(nose.y-107,stage.yardTop+5,stage.dock-73);
     c.save();c.globalAlpha=Math.min(1,(440-age)/125,age/60);
     rect(c,x,y,122,62,9,'#fff2d6','#8b4c35',1.6);
-    bus(c,media,offender,x+33,y+28,43,31,{plain:true,hidden:offender.blind&&!visual.revealed.has(offender.id),crown:view.streak,shineAt:t});
-    bus(c,media,obstacle,x+86,y+28,43,31,{plain:true,hidden:obstacle.blind&&!visual.revealed.has(obstacle.id),crown:view.streak,shineAt:t});
+    const equipped=view.profile?.skins?.equippedByColor;
+    bus(c,media,offender,x+33,y+28,43,31,{plain:true,hidden:offender.blind&&!visual.revealed.has(offender.id),crown:view.streak,shineAt:t,equipped});
+    bus(c,media,obstacle,x+86,y+28,43,31,{plain:true,hidden:obstacle.blind&&!visual.revealed.has(obstacle.id),crown:view.streak,shineAt:t,equipped});
     label(c,'!',x+61,y+27,17,'#a73927',{align:'center',bold:true});
     label(c,'出口被挡住',x+61,y+51,9,warm,{align:'center',bold:true});c.restore();
   }
@@ -494,30 +498,18 @@ function starGlint(c,x,y,size,color){
   c.quadraticCurveTo(x-size*.14,y,x-size,y);c.fillStyle=color;c.fill();
 }
 
-const capEffect={2:{stop:180,tail:360},4:{stop:200,tail:420},6:{stop:220,tail:500}};
-
 function skinTrail(c,id,x,y,r,i,t){
-  if(id==='sakura'){
-    leaf(c,x,y,r*.97,t*.004+i,'#d76c52','#a44532');
-    badgeMark(c,'red',x+r*.88,y-r*.56,r*.38,'#f9cb82');
-  }else if(id==='lotus'){
-    oval(c,x,y,r*1.30,r*.60,'#d4eeb39c');
-    leaf(c,x,y,r*.82,t*.003+i*.60,'#90bb65','#4f8050');
-  }else if(id==='lights'){
-    oval(c,x,y,r*1.42,r*.66,'#dac2f78b');
-    starGlint(c,x,y,r*.78,'#f4e2ff');oval(c,x-r*.78,y+r*.6,1.15,1.15,'#fff5c7');
-    oval(c,x+r*.84,y-r*.54,r*.20,r*.20,'#dcbcf6');
-  }else if(id==='crown'){
+  if(id==='crown'){
     petals(c,x-2,y,r*.85,t*.003+i,i%2===0);
     petals(c,x+r,y-r*.52,r*.43,-i,i%2!==0);
-  }else if(id==='candy'){
-    starGlint(c,x,y,r*.76,'#ffd476');
-    oval(c,x+r*.82,y-r*.54,r*.23,r*.23,'#fff0a1');
-  }else if(id==='oak'){
-    oval(c,x-r*.20,y+r*.21,r*1.32,r*.59,'#c4e7ed78');
-    oval(c,x+r*.77,y-r*.34,r*.24,r*.24,'#d7f4ff');
-    starGlint(c,x,y,r*.83,'#91dce9');
+    return;
   }
+  creamPuff(c,x,y,r*.76);
+  const ax=x+r*.86,ay=y-r*.52;
+  if(id==='sakura'||id==='lights')sugarBerry(c,ax,ay,r*.81,id==='lights');
+  else if(id==='lotus')leaf(c,ax,ay,r*.72,t*.003+i,'#96b760','#618349');
+  else if(id==='oak')oval(c,ax,ay,r*.39,r*.39,'#8dd9ed');
+  else starGlint(c,ax,ay,r*.62,'#efbc4f');
 }
 
 function chainEffects(c,{t,visual,level,stage,reduce}){
@@ -576,10 +568,10 @@ function chainEffects(c,{t,visual,level,stage,reduce}){
 
 function motion(c,media,view) {
   const {t,visual,level,reduce,stage}=view;
-  const equipped=view.profile?.skins?.equipped;
+  const equipped=view.profile?.skins?.equippedByColor;
   const effects=reduce?[]:visual.particles.filter(p=>t>=p.at&&t<p.end);
   const sheet=art(c,media,'props/vfx-sheet.webp');
-  const reserve=equipped?5:0;
+  const reserve=hasWorn(equipped)?5:0;
   let trailLimit=Math.min(15-reserve,60-reserve-effects.length);
   c.save();
   for(const p of effects)if(p.kind==='rainbow')rainbowTrail(c,sheet,p,t,stage);
@@ -590,7 +582,7 @@ function motion(c,media,view) {
     if(!reduce&&clip.kind!=='lift') {
       const cloudCount=Math.min(trailLimit,v.cap===6?5:3);
       trailLimit-=cloudCount;
-      const age=t-clip.begin,tail=capEffect[v.cap].tail;
+      const age=t-clip.begin,tail=releaseConfig.coaches.tail[v.cap];
       const fade=style&&clip.kind==='out'?1-smooth((age-tail*.5)/(tail*.5)):1-smooth((u-.70)/.30);
       for(let i=cloudCount;i>=1;i--){
         const lag=(i-1)*39+9,particleAge=age-lag;

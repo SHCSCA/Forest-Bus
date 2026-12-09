@@ -113,7 +113,7 @@ for(const [width,height,kind,viewport] of [
   assert.equal(g.view().panel.tab,'decor');
   assert.deepEqual(g.view().profile.owned,owned);
   g.tap('shopTab','skins');assert.equal(g.view().panel.tab,'skins');
-  g.tap('skinEquip','candy');assert.equal(g.view().profile.skins.equipped,'candy');
+  g.tap('skinEquip','candy');assert.equal(g.view().profile.skins.equippedByColor.yellow,'candy');
   g.photo(`${width}x${height}-巴士车皮`);
   g.tap('shopTab','supplies');assert.ok(g.target('exchange'));
   g.tap('close');g.tap('coffeePanel');assert.equal(g.view().panel.name,'coffee');

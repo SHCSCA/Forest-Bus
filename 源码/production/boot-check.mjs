@@ -140,7 +140,7 @@ for(const mode of ['web','wechat'])for(const archive of [null,...archivedSaves,g
     for(const key of archive.snapshot?Object.keys(old.progress):['next','tickets','owned','cleared','memories','streak','supplies']){
       if(old.progress[key]!==undefined){
         const expected=key==='skins'&&archive.version==='3.4.1'
-          ?{unlocked:old.progress.skins.unlocked,equipped:'candy'}:old.progress[key];
+          ?{unlocked:old.progress.skins.unlocked,equippedByColor:{yellow:'candy'}}:old.progress[key];
         assert.deepStrictEqual(restored[key],expected,mode+' '+archive.version+' '+key);
         assert.deepEqual(progress[key],expected);
       }

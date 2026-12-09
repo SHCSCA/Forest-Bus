@@ -83,7 +83,7 @@ const memory={get:name=>legacy.get(name),set:(name,value)=>legacy.set(name,struc
 const upgraded=createSaveSession(memory,total);
 const {placedDecor,lakeParasol,lakeBlossom,skins,...legacyProgress}=upgraded.disk.progress;
 const legacySkins=latest.snapshot.progress.skins;
-assert.deepEqual(skins,{unlocked:legacySkins.unlocked,equipped:'candy'},'both old entitlements and the selected body survive');
+assert.deepEqual(skins,{unlocked:legacySkins.unlocked,equippedByColor:{yellow:'candy'}},'旧车皮权益和已穿戴的车身应一并恢复');
 assert.deepEqual({...upgraded.disk,progress:{...legacyProgress,skins:legacySkins}},latest.snapshot,
   'unrelated 3.4.1 fields survive migration');
 assert.deepEqual(new Set(placedDecor),new Set([27,12,3]),'only owned decorations are placed by default');

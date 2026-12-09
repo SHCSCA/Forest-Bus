@@ -3,7 +3,7 @@ import {clamp,width} from './layout.mjs';
 import {smooth} from './effects.mjs';
 import {drawCast,socialBeat,socialRole} from './actors.mjs';
 import {castNotes} from './station.mjs';
-import {vehicleSkin,vehicleArtwork} from './skins.mjs';
+import {vehicleSkin,vehicleArtwork,wearing} from './skins.mjs';
 import {coachEntrance,drawCoachCabin} from './coach-cabin.mjs';
 import {speech,skin,line,oval,paper,contain,themeAtmosphere,warm,arrow,label,art,rect,badgeMark,cover} from './paint-kit.mjs';
 
@@ -217,7 +217,7 @@ export function bus(c,media,car,x,y,w,h,{hidden=false,rot,scale=1,stretch=1,lean
     rect(c,-w*.29,-h*.30,w*.58,h*.28,3,'#6b8491');
   }
   c.restore();
-  if(equipped==='crown'){
+  if(wearing(equipped,'crown')){
     const y=-shownH*.31;
     rect(c,-9,y-2,18,5.4,2,'#f3dfb8','#72543c',.7);
     rect(c,-7.6,y-.9,7.3,3.2,1.2,'#e78fa8');
