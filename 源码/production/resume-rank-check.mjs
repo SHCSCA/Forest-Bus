@@ -120,6 +120,14 @@ const sender=launch(new Map([['forest-bus-v3.progress',{next:126,cleared:clear12
 assert.equal(homeMenu().query,'from=station&stop=125');
 sender.tap('rank');sender.tap('share');
 assert.match(rankCard.title,/第 125 站/);
+assert.equal(rankCard.imageUrl,'assets/share/sakura.jpg');
+for(const [stop,route] of [[1,'lake'],[100,'lake'],[101,'sakura'],[130,'sakura'],[150,'sakura'],[151,'rain'],[200,'rain']]){
+  let getCard;
+  launch(new Map(),{},{getLaunchOptionsSync:()=>({query:{from:'station',stop:String(stop)}}),
+    onShareAppMessage:fn=>{getCard=fn;}});
+  assert.equal(getCard().imageUrl,'assets/share/'+route+'.jpg');
+  assert.ok(fs.existsSync(path.join(root,getCard().imageUrl)));
+}
 const sharedStationQuery=Object.fromEntries(new URLSearchParams(rankCard.query));
 const newcomer=launch(new Map(),{},{getLaunchOptionsSync:()=>({query:sharedStationQuery})});
 assert.equal(newcomer.game.view().screen,'game');

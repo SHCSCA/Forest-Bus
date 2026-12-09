@@ -365,18 +365,20 @@ function wechatHost(wx,platform,config={}) {
       guardGame('share.timeline',()=>wx.onShareTimeline?.(payload))();
       receive(guardGame('share.launch',()=>wx.getLaunchOptionsSync?.()?.query)());
     },
-    shareCover(key,image){
-      if(!image?.width)return 'assets/scenes/home.jpg';
+    shareCover(key,image,fallback){
+      if(!image?.width)return fallback;
       if(lastCover?.key===key)return lastCover.path;
       return guardGame('share.cover',()=>{
         const paper=host.cacheCanvas(400,320);
-        if(!paper?.toTempFilePathSync)return wechatAssetPath(key);
-        const scale=Math.max(400/image.width,320/image.height);
+        if(!paper?.toTempFilePathSync)return fallback;
+        const scale=Math.min(400/image.width,320/image.height);
         const w=image.width*scale,h=image.height*scale;
-        paper.getContext('2d').drawImage(image,(400-w)/2,(320-h)/2,w,h);
+        const ctx=paper.getContext('2d');
+        ctx.fillStyle='#fbefd8';ctx.fillRect(0,0,400,320);
+        ctx.drawImage(image,(400-w)/2,(320-h)/2,w,h);
         const path=paper.toTempFilePathSync({fileType:'jpg',quality:.85});
         lastCover={key,path};return path;
-      },wechatAssetPath(key))();
+      },fallback)();
     },
     share(title,options={}) {
       if(!wx.shareAppMessage)return false;

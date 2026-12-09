@@ -128,18 +128,21 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
   function nudge(text,ms=1700) {toastData={text,until:t+ms};}
   function sharePayload(){
     const stop=screen==='game'&&level.id>0?level.id:Math.max(1,...profile.cleared);
-    let title=shareTitle(profile,stop),query='from=station&stop='+stop,art='scenes/home.webp';
+    let title=shareTitle(profile,stop),query='from=station&stop='+stop;
+    let coverStop=stop,memoryArt;
     if(panel?.name==='memory'){
       const [stop,name]=memories[panel.index];
       title='寄你一张森林明信片：'+name;query='memory='+stop;
-      art='album/'+String(panel.index+1).padStart(2,'0')+'.webp';
+      coverStop=stop;memoryArt='album/'+String(panel.index+1).padStart(2,'0')+'.webp';
     }else if(panel?.record){
       const {stars,uses,sec}=panel.record;
       title='来挑战森林巴士第 '+level.id+' 站 · '+recordText(panel.record);
       query='pk=1&stop='+level.id+'&stars='+stars+'&uses='+uses+'&sec='+sec;
-      art='scenes/'+chapters[level.theme].look+'.webp';
     }
-    return {title,query,imageUrl:host.shareCover?.(art,getArt(art))};
+    const route=coverStop>=151?'rain':coverStop>=101?'sakura':'lake';
+    const fallback='assets/share/'+route+'.jpg';
+    const imageUrl=memoryArt?host.shareCover?.(memoryArt,getArt(memoryArt),fallback)||fallback:fallback;
+    return {title,query,imageUrl};
   }
   function receiveCard(query){
     const card=readShareCard(query,memories,levels);

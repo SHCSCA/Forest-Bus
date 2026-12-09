@@ -40,6 +40,12 @@ async function check() {
     }else assert.deepEqual([native.width, native.height], [original.width, original.height], key);
     textures.set(key, native);
   }
+  for(const route of ['lake','sakura','rain']){
+    const key='assets/share/'+route+'.jpg';
+    const image=await loadImage(await fs.readFile(path.join(wxRoot,key)));
+    assert.equal(image.width*4,image.height*5,key);
+    expected.add(key);textures.set(key,image);
+  }
   const packed = new Set();
   for (const relative of ['assets', ...gameConfig.subpackages.map(({root})=>path.join(root,'assets'))]) {
     for (const entry of await fs.readdir(path.join(wxRoot,relative), {recursive:true,withFileTypes:true})) {
