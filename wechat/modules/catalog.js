@@ -21,8 +21,18 @@ const memories=[
  [55,'红狐终于坐下了','red','sit',3,'watch','凳子都坐热了，红车可算来啦。'],
  [70,'晚霞最后一张票','red','ticket',3,'leaf','下班顺路，今天谁都不准加班。'],
  [85,'夜班猫头鹰','purple','yawn',4,'glasses','晚班车安静，正合我意。'],
- [100,'百站归巢','yellow','stand',4,'ticket','一百站全员到家，明早同一班。']
+ [100,'百站归巢','yellow','stand',4,'ticket','一百站全员到家，明早同一班。'],
+ [101,'两张连座票','yellow','stand',1,'ticket','一人一张，靠窗的位子归你。'],
+ [110,'身旁的空位','blue','sip',1,'coffee','包放腿上，这个位子给你留着。'],
+ [120,'溪边挥挥手','green','tea',1,'tea','车拐过弯了，那只手还举着。'],
+ [130,'票根上的落樱','red','ticket',1,'leaf','桥上落的这一瓣，夹进票根正好。'],
+ [150,'樱川最后一壶茶','green','tea',3,'tea','末班还有一会儿，再给你添半杯。'],
+ [151,'雨棚下的金钥匙','yellow','stand',2,'lock','伞往这边一点，看见锁眼啦。'],
+ [165,'檐铃响了','purple','stand',4,'glasses','听，雨停了它还在响。'],
+ [185,'伞沿下的萤火','blue','stand',4,'leaf','你看水里那颗星，它飞起来了。'],
+ [200,'末班车里的合影','red','sit',4,'ticket','快按快门，后排那位已经打哈欠啦。']
 ];
+const memoriesPerPage=9;
 const supplies={
   undo:{title:'撤回券',price:120,limit:2,detail:'恢复上一次发车之前的盘面。'},
   shuffle:{title:'洗牌券',price:200,limit:1,detail:'把一辆候客车需要的乘客排到前面。'},
@@ -34,4 +44,4 @@ const supplies={
 const vipLimits = '00000000000122122122122122122122122122122122112122122122122122122122122122122122122122122112122122120002221221221212122122111122211222212112221121212202122221211122111121211122222222121121222212222121';
 const bossStops = Array.from({length:40},(_,i)=>(i+1)*5);
 
-module.exports={decorItems,memories,supplies,vipLimits,bossStops};
+module.exports={decorItems,memories,memoriesPerPage,supplies,vipLimits,bossStops};

@@ -1,5 +1,5 @@
 'use strict';
-const {createGameClub,wechatRanks}=require("./wechat-services.js");
+const {createGameClub,createRecommendation,wechatRanks}=require("./wechat-services.js");
 const {createWechatPrivacy}=require("./wechat-privacy.js");
 const {guardGame,logGameError,reportFailure}=require("./diagnostics.js");
 const {releaseConfig,wechatAssetPack,wechatAssetPath}=require("./release-config.js");
@@ -255,6 +255,8 @@ function wechatHost(wx,platform,config={}) {
   const packs=new Map();
   const rewards=createRewardManager(wx,config.rewardedAdUnitId);
   const interstitialUnit=config.interstitialAdUnitId;
+  let receiveShare;
+  let lastCover;
   const host={
     kind:'wechat',canvas, canInterstitial:Boolean(interstitialUnit && wx.createInterstitialAd), canReward:Boolean(rewards),
     load:wechatAssetPath,
@@ -269,9 +271,13 @@ function wechatHost(wx,platform,config={}) {
       return packs.get(name);
     },
     savePoster() {
-      if(!canvas.toTempFilePath||!wx.saveImageToPhotosAlbum)return Promise.resolve(false);
+      if(!canvas.toTempFilePath||!wx.showShareImageMenu&&!wx.shareAppMessage)return Promise.resolve(false);
       return new Promise(resolve=>canvas.toTempFilePath({fileType:'png',
-        success:({tempFilePath})=>wx.saveImageToPhotosAlbum({filePath:tempFilePath,success:()=>resolve(true),fail:()=>resolve(false)}),
+        success:({tempFilePath})=>{try{
+          if(wx.showShareImageMenu)wx.showShareImageMenu({path:tempFilePath,success:()=>resolve(true),
+            fail:e=>resolve(/cancel/i.test(e?.errMsg||'')?'cancel':false)});
+          else resolve(host.share('来看看我的森林巴士站',{imageUrl:tempFilePath}));
+        }catch(error){logGameError('poster.menu',error);resolve(false);}},
         fail:()=>resolve(false)}));
     },
     image() {return wx.createImage();},
@@ -301,7 +307,7 @@ function wechatHost(wx,platform,config={}) {
     clock:now,
     hidden(fn){
       wx.onHide(()=>{hidden=true;cancelTouch?.();fn(true);});
-      wx.onShow(()=>{hidden=false;resumeAudio();fn(false);});
+      wx.onShow(res=>{hidden=false;resumeAudio();fn(false);receiveShare?.(res?.query);});
       wx.onAudioInterruptionEnd?.(()=>resumeAudio(true));
     },
     resize(fn){wx.onWindowResize?.(fn);},
@@ -345,11 +351,36 @@ function wechatHost(wx,platform,config={}) {
     reward:()=>rewards ? withAd(rewards.show) : Promise.resolve(false),
     interstitial:()=>interstitialUnit && wx.createInterstitialAd ? withAd(()=>showInterstitial(wx,interstitialUnit)) : Promise.resolve(false),
     gameClub:createGameClub(wx),
+    recommend:createRecommendation(wx),
     privacy:createWechatPrivacy(wx),
-    ...wechatRanks(wx),
-    share(title) {
+    ...(config.friendRanking === true ? wechatRanks(wx) : {
+      ranks(show,info,onMode){if(show)onMode?.('local');return null;},
+      publishRank(){},
+      openRankSettings(){return false;}
+    }),
+    setupSharing(payload,receive){
+      receiveShare=receive;
+      guardGame('share.menu',()=>wx.showShareMenu?.({menus:['shareAppMessage','shareTimeline']}))();
+      guardGame('share.friend',()=>wx.onShareAppMessage?.(payload))();
+      guardGame('share.timeline',()=>wx.onShareTimeline?.(payload))();
+      receive(guardGame('share.launch',()=>wx.getLaunchOptionsSync?.()?.query)());
+    },
+    shareCover(key,image){
+      if(!image?.width)return 'assets/scenes/home.jpg';
+      if(lastCover?.key===key)return lastCover.path;
+      return guardGame('share.cover',()=>{
+        const paper=host.cacheCanvas(400,320);
+        if(!paper?.toTempFilePathSync)return wechatAssetPath(key);
+        const scale=Math.max(400/image.width,320/image.height);
+        const w=image.width*scale,h=image.height*scale;
+        paper.getContext('2d').drawImage(image,(400-w)/2,(320-h)/2,w,h);
+        const path=paper.toTempFilePathSync({fileType:'jpg',quality:.85});
+        lastCover={key,path};return path;
+      },wechatAssetPath(key))();
+    },
+    share(title,options={}) {
       if(!wx.shareAppMessage)return false;
-      try{wx.shareAppMessage({title});return true;}
+      try{wx.shareAppMessage({title,...options});return true;}
       catch(error){logGameError('share.open',error);return false;}
     }
   };

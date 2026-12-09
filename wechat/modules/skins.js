@@ -1,8 +1,8 @@
 'use strict';
-const {releaseConfig}=require("./release-config.js");
+const {coachConfig}=require("./coach-config.js");
 
 
-const busSkins=releaseConfig.coaches.designs;
+const busSkins=coachConfig.designs;
 const skinsById=new Map(busSkins.map(design=>[design.id,design]));
 function findSkin(id) { return skinsById.get(id); }
 

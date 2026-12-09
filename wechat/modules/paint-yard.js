@@ -1,6 +1,7 @@
 'use strict';
 const {drawGate,drawImpact,drawVip}=require("./event-paint.js");
 const {releaseConfig}=require("./release-config.js");
+const {coachConfig}=require("./coach-config.js");
 const {activeCars,directions,footprint,inspection,passenger,vehicle}=require("./core.js");
 const {clamp,width}=require("./layout.js");
 const {easeOutBack,smooth}=require("./effects.js");
@@ -11,6 +12,7 @@ const {creamPuff,sugarBerry,sugarHeart}=require("./coach-effects.js");
 const {speech,skin,line,pressScale,themePaper,oval,contain,warm,arrow,label,art,pictogram,themeRoad,rect,badgeMark,round}=require("./paint-kit.js");
 const {area,parkPos,queuePos,bayPos}=require("./board-layout.js");
 const {bus,coachDoorAtBay,liveActor,riderSeed,exchangeTicket,replyLine,actor,drawKeyToken}=require("./paint-sprites.js");
+
 
 
 
@@ -238,7 +240,7 @@ function road(c,media,view) {
       const style=vehicleSkin(equipped,car.color);
       const arrived=t-(parked.landed??-Infinity);
       const boarded=t-(parked.boarded??-Infinity);
-      const settle=releaseConfig.coaches.stop[car.cap];
+      const settle=coachConfig.stop[car.cap];
       const closing=parked.closeAt===undefined?0:reduce?1:smooth((t-parked.closeAt)/Math.max(1,parked.leaveAt-parked.closeAt));
       const opened=reduce?1:smooth(arrived/(car.cap===6?106:78));
       const crown=car.blind&&!visual.revealed.has(car.id)?0:view.streak;
@@ -582,7 +584,7 @@ function motion(c,media,view) {
     if(!reduce&&clip.kind!=='lift') {
       const cloudCount=Math.min(trailLimit,v.cap===6?5:3);
       trailLimit-=cloudCount;
-      const age=t-clip.begin,tail=releaseConfig.coaches.tail[v.cap];
+      const age=t-clip.begin,tail=coachConfig.tail[v.cap];
       const fade=style&&clip.kind==='out'?1-smooth((age-tail*.5)/(tail*.5)):1-smooth((u-.70)/.30);
       for(let i=cloudCount;i>=1;i--){
         const lag=(i-1)*39+9,particleAge=age-lag;

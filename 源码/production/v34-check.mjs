@@ -81,7 +81,8 @@ assert.equal(latest.sourceSha256,'2fc6bce85509b688a2023fd68e30a2bd39589d1800c8e9
 const legacy=new Map([[key,structuredClone(latest.snapshot)]]);
 const memory={get:name=>legacy.get(name),set:(name,value)=>legacy.set(name,structuredClone(value))};
 const upgraded=createSaveSession(memory,total);
-const {placedDecor,lakeParasol,lakeBlossom,skins,...legacyProgress}=upgraded.disk.progress;
+const {placedDecor,lakeParasol,lakeBlossom,skins,recommend,...legacyProgress}=upgraded.disk.progress;
+assert.deepEqual(recommend,{done:false,lastPromptAt:0,lastPromptClears:0,promptCount:0});
 const legacySkins=latest.snapshot.progress.skins;
 assert.deepEqual(skins,{unlocked:legacySkins.unlocked,equippedByColor:{yellow:'candy'}},'旧车皮权益和已穿戴的车身应一并恢复');
 assert.deepEqual({...upgraded.disk,progress:{...legacyProgress,skins:legacySkins}},latest.snapshot,

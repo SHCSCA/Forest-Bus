@@ -70,6 +70,8 @@ function normalizeProfile(raw={}, count=releaseConfig.totalStops) {
     }
   }
   const profile={schema:3,...normalizeStation(data,cleared),skins,energy,adWatchTotal:bounded(data.adWatchTotal,Number.MAX_SAFE_INTEGER),
+    recommend:{done:data.recommend?.done===true,lastPromptAt:epoch(data.recommend?.lastPromptAt),
+      promptCount:bounded(data.recommend?.promptCount,3),lastPromptClears:bounded(data.recommend?.lastPromptClears,count)},
     stars,starBoxes,seenMechanics,next,tickets:bounded(data.tickets,10000000),cleared,owned,placedDecor,lakeParasol,lakeBlossom,
     days:[...new Set((Array.isArray(data.days)?data.days:[]).filter(validDay))].sort(),
     undoVoucher:data.undoVoucher===true, seen:ids(data.seen,n=>Number.isInteger(n)&&n>0&&n<=count),

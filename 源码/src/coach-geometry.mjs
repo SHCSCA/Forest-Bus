@@ -1,9 +1,7 @@
-import {releaseConfig} from './release-config.mjs';
-
-const config=releaseConfig.coaches;
+import {coachConfig} from './coach-config.mjs';
 
 function measure(color,cap){
-  const {door,windows}=config.sideFrames[cap],top=config.glassTop[color][cap/2-1];
+  const {door,windows}=coachConfig.sideFrames[cap],top=coachConfig.glassTop[color][cap/2-1];
   // 每扇乘客窗容纳两人，门框单独保留给开合和上客动线。
   const rows=windows.map(([left,right])=>{
     const width=right-left;
@@ -12,7 +10,7 @@ function measure(color,cap){
   return {door:[door[0],top+.015,door[1]-door[0],.435],rows};
 }
 
-const cabins=new Map(config.designs.filter(design=>design.color).map(({color})=>[
+const cabins=new Map(coachConfig.designs.filter(design=>design.color).map(({color})=>[
   color,Object.fromEntries([2,4,6].map(cap=>[cap,measure(color,cap)]))
 ]));
 export function coachCabin(color,cap){return cabins.get(color)[cap];}

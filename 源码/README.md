@@ -28,7 +28,7 @@
 - 构建后运行 `node production/build-coach-preview.mjs dist` 可生成五色同场试玩页。点「继续」进入第 61 站，试玩进度保存在该页面的内存中。
 - `production/levels.json`、`production/pilot.json` 和 `production/line23.json` 保存三线关卡及验证路线。`production/line23.mjs` 可复现新增 80 站的生成结果。`production/fixtures/` 保存由旧版实际游戏入口生成的回归存档。
 - `assets/` 是试玩素材。两座等比全景位于 `assets/worlds/`，两个局内空景位于 `assets/line23/scenes/`。本版场景原画与构建资料在 `production/masters/v342/`。上一版四张空景原图位于 `production/masters/v341/`。动物录音的来源、授权及制作方法见[录音出处](production/masters/calls/录音出处.md)。
-- `wechat/` 是平台模板。仓库使用占位 AppID。构建体验版时，设置 `FOREST_WECHAT_APP_ID` 为有开发权限的小游戏 AppID，并在构建命令加入 `--trial`。默认广告位为空，构建可通过 `FOREST_WECHAT_REWARDED_AD` 配置激励广告位。主线过关静默提交排行榜成绩，玩家打开好友榜时才请求好友互动授权。旧云存档代码位于 `cloudfunctions/syncSave/`，构建只提供本地存档。
+- `wechat/` 是平台模板。仓库使用占位 AppID。构建体验版时，设置 `FOREST_WECHAT_APP_ID` 为有开发权限的小游戏 AppID，并在构建命令加入 `--trial`。默认广告位为空，构建可通过 `FOREST_WECHAT_REWARDED_AD` 配置激励广告位。当前单机版只展示本机战绩，关闭成绩上报、好友授权和读取。旧云存档代码位于 `cloudfunctions/syncSave/`，构建只提供本地存档。
 
 3.4.4 增补的场景挂件在 `src/station-ornaments.mjs`，位置音效位于 `src/vista-sound.mjs`。收起、互换与购买共享 `src/station-decor.mjs` 的位置表。
 

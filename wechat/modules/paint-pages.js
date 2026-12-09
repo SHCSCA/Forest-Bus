@@ -1,7 +1,8 @@
 'use strict';
 const {boxCount,totalStars}=require("./journey.js");
 const {releaseConfig}=require("./release-config.js");
-const {memories,supplies}=require("./catalog.js");
+const {coachConfig}=require("./coach-config.js");
+const {memories,memoriesPerPage,supplies}=require("./catalog.js");
 const {chapters,pilotFirst}=require("./core.js");
 const {clamp,mapEnd,mapNode,width}=require("./layout.js");
 const {smooth}=require("./effects.js");
@@ -11,6 +12,7 @@ const {busSkins,coachPortrait,skinStatus,wearing}=require("./skins.js");
 const {line,cream,button,oval,contain,warm,label,art,pictogram,rect,cover,hint,round,forest}=require("./paint-kit.js");
 const {bus,headline,actor}=require("./paint-sprites.js");
 const {ticket}=require("./paint-yard.js");
+
 
 
 
@@ -178,7 +180,7 @@ function drawDecorThumbnail(c,media,id,x,y,w,h) {
 function shopPage(c,media,v) {
   const stars=stationStars(v.profile.owned);
   const station=v.profile.activeWorld===2?'樱川温泉':'森光湖畔';
-  const top=pageTop(c,media,v,v.panel.tab==='decor'?station+'装扮':v.panel.tab==='skins'?releaseConfig.coaches.collection:'装扮车皮',
+  const top=pageTop(c,media,v,v.panel.tab==='decor'?station+'装扮':v.panel.tab==='skins'?coachConfig.collection:'装扮车皮',
     v.profile.tickets+' 张车票'+(stars?' · '+stars+' 星 · 通关额外 '+(stars*5)+'%':''))+8;
   const {hitboxes,panel,profile,stage}=v;
   const options=[['车站收藏','decor'],['巴士车皮','skins'],['调度补给','supplies']];
@@ -244,21 +246,23 @@ function albumMark(c,key,x,y) {
     c.strokeStyle=ink;c.lineWidth=2.7;c.beginPath();
     c.ellipse(-10,0,8,6,0,0,Math.PI*2);c.stroke();c.beginPath();
     c.ellipse(10,0,8,6,0,0,Math.PI*2);c.stroke();line(c,-2,-2,2,-2,ink,1.8);
-  } else pictogram(c,'ticket',0,0,ink,16);
+  } else pictogram(c,key,0,0,ink,16);
   c.restore();
 }
 function photo(c,media,index,x,y,w,h) {
-  const [,,color,pose,theme]=memories[index];
+  const [stop,,color,pose,theme]=memories[index];
   const img=art(c,media,'album/'+String(index+1).padStart(2,'0')+'.webp');
   if(cover(c,img,x,y,w,h))return;
-  cover(c,art(c,media,'scenes/'+chapters[theme].look+'.webp'),x,y,w,h);
+  const scene=stop>=151?'line23/scenes/rain':stop>=121?'line23/scenes/sakura':'scenes/'+chapters[theme].look;
+  cover(c,art(c,media,scene+'.webp'),x,y,w,h);
   actor(c,media,color,x+w*.5,y+h,w*.60,pose);
 }
 function diaryPage(c,media,v) {
-  const top=pageTop(c,media,v,'通勤手账','每到几个新站，就能带走一张合影')+13;
-  const pitch=Math.min(177,(v.stage.dock-top)/Math.ceil(memories.length/3));
-  for(const [i,[n,name,,,,icon]] of memories.entries()){
-    const x=18+114*(i%3),y=top+pitch*Math.floor(i/3);
+  const page=v.panel.page,start=page*memoriesPerPage;
+  const top=pageTop(c,media,v,'通勤手账','通关对应站点后，点照片显影')+13;
+  const pitch=Math.min(177,(v.stage.dock-top)/3);
+  for(const [slot,[n,name,,,,icon]] of memories.slice(start,start+memoriesPerPage).entries()){
+    const i=start+slot,x=18+114*(slot%3),y=top+pitch*Math.floor(slot/3);
     const open=v.profile.cleared.includes(n);
     const claimed=v.profile.memories.includes(n);
     const h=Math.min(126,pitch-10),imageH=h-31;
@@ -276,6 +280,9 @@ function diaryPage(c,media,v) {
     if(open&&!claimed)oval(c,x+95,y+11,4,4,'#ad5140');
     if(open)v.hitboxes.push({x,y,w:107,h,action:'memory',value:i});
   }
+  const footer=pageFooter(c,v.stage);
+  button(c,v.hitboxes,'1–100 站',34,footer,138,38,'diaryPage',0,page===0?'main':'cream');
+  button(c,v.hitboxes,'101–200 站',202,footer,138,38,'diaryPage',1,page===1?'main':'cream');
 }
 
 

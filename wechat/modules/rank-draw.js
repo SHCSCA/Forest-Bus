@@ -1,14 +1,14 @@
 'use strict';
-const {releaseConfig}=require("./release-config.js");
+const {rankConfig}=require("./rank-config.js");
 
 
 function rankHeightForStage(stage) {
   const space=stage.dock-(stage.headerY+64)-24;
-  return Math.max(releaseConfig.rankHeight,Math.round(space*releaseConfig.rankWidth/349));
+  return Math.max(rankConfig.rankHeight,Math.round(space*rankConfig.rankWidth/349));
 }
 
-function drawRank(c,board,avatar,height=releaseConfig.rankHeight) {
-  const w=releaseConfig.rankWidth,h=height;
+function drawRank(c,board,avatar,height=rankConfig.rankHeight) {
+  const w=rankConfig.rankWidth,h=height;
   function text(value,x,y,size,color,align='left',bold=false,max) {
     c.font=(bold?'bold ':'')+size+'px "PingFang SC","Microsoft YaHei",sans-serif';
     c.textAlign=align;c.textBaseline='middle';c.fillStyle=color;
@@ -17,7 +17,7 @@ function drawRank(c,board,avatar,height=releaseConfig.rankHeight) {
   c.clearRect(0,0,w,h);c.fillStyle='#fff6e3';c.fillRect(0,0,w,h);
   text('调度员',20,32,23,'#423322','left',true);
   text(board.subtitle,w-20,32,19,'#665942','right',false,345);
-  const pitch=(h-140)/releaseConfig.rankRows;
+  const pitch=(h-140)/rankConfig.rankRows;
   board.rows.forEach((p,i)=>{
     const y=60+i*pitch,cy=y+(pitch-8)/2;
     c.fillStyle=p.self?'#dcead2':i%2?'#f2e7cf':'#faf0dc';c.fillRect(16,y,w-32,pitch-8);
@@ -41,8 +41,10 @@ function drawRank(c,board,avatar,height=releaseConfig.rankHeight) {
 }
 
 function paintRankPanel(c,v,pageTop,pageFooter,button,media) {
-  const top=pageTop(c,media,v,'通车榜','按通车站数排序 · 同分时真人优先');
-  const width=releaseConfig.rankWidth,height=v.rankCanvas?.height||rankHeightForStage(v.stage);
+  const local=v.panel.mode==='local';
+  const top=local?pageTop(c,media,v,'搭子通车榜','与虚拟搭子比一比已通车站数'):
+    pageTop(c,media,v,'通车榜','按通车站数排序 · 同分时真人优先');
+  const width=rankConfig.rankWidth,height=v.rankCanvas?.height||rankHeightForStage(v.stage);
   const scale=Math.min(349/width,(v.stage.dock-top-24)/height);
   const x=(375-width*scale)/2,y=top+12;
   if(v.rankCanvas)c.drawImage(v.rankCanvas,x,y,width*scale,height*scale);

@@ -57,6 +57,19 @@ function placeDecoration(profile,place,on){
 
 export function applySaveEvent(p,op,count=releaseConfig.totalStops) {
   switch(op.kind) {
+    case 'recommendPrompt': {
+      const rec=p.recommend;
+      if(rec.done||rec.promptCount>=3||!bounded(op.at,Number.MAX_SAFE_INTEGER)||
+        rec.promptCount>0&&(op.at-rec.lastPromptAt<604800000||p.cleared.length-rec.lastPromptClears<15))return refused;
+      rec.lastPromptAt=op.at;
+      rec.lastPromptClears=p.cleared.length;
+      rec.promptCount++;
+      return accepted;
+    }
+    case 'recommendDone':
+      if(p.recommend.done)return already;
+      p.recommend.done=true;
+      return accepted;
     case 'win': case 'daily': return finish(p,op,count);
     case 'memory': {
       if(!memoryStops.has(op.id)||!p.cleared.includes(op.id))return refused;

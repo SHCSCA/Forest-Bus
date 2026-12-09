@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {releaseConfig, wechatAssetPath, isWechatMediaFile} from '../src/release-config.mjs';
 import {logGameError} from '../src/diagnostics.mjs';
+import {albumPhotoSize} from './export-wechat-art.mjs';
 
 const require = createRequire(import.meta.url);
 const wxRoot = path.resolve(process.argv[2] || 'dist', '微信小游戏');
@@ -33,6 +34,9 @@ async function check() {
       assert.ok(native.width<=original.width&&native.height<=original.height,key);
       assert.ok(Math.max(native.width,native.height)>=72,'微信车皮实际像素不足：'+key);
       assert.ok(Math.abs(native.width-original.width*native.height/original.height)<1.5,key);
+    }else if(key.includes('/album/')){
+      assert.ok(original.width===original.height&&original.width>=albumPhotoSize,key);
+      assert.deepEqual([native.width,native.height],[albumPhotoSize,albumPhotoSize],key);
     }else assert.deepEqual([native.width, native.height], [original.width, original.height], key);
     textures.set(key, native);
   }

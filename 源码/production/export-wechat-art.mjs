@@ -12,7 +12,10 @@ const sourceDir = path.join(root, 'assets');
 const nativeDir = path.join(root, 'production', 'wechat-art');
 const digest = data => createHash('sha256').update(data).digest('hex');
 
+// 手账详情的照片宽 265，微信用稍大的方图同时绘制详情和缩略图。
+export const albumPhotoSize=280;
 export function jpegSettings(key) {
+  if (key.startsWith('album/')) return {quality:56,mozjpeg:true};
   if (key.startsWith('decor/')) return {quality:86,chromaSubsampling:'4:4:4',mozjpeg:true};
   const lakeQuality={'worlds/lake-finished.webp':78,'worlds/lake-overview.webp':76};
   return {quality:lakeQuality[key] ?? (key.endsWith('-overview.webp')?65:releaseConfig.jpegQuality),mozjpeg:true};
@@ -29,6 +32,7 @@ async function exportArt() {
     const pipeline = sharp(bytes);
     const metadata = await pipeline.metadata();
     if (nativePath.endsWith('.jpg') && metadata.hasAlpha) throw new Error('JPEG 会丢失透明通道：' + key);
+    if (key.startsWith('album/')) pipeline.resize(albumPhotoSize,albumPhotoSize);
     const converted = nativePath.endsWith('.jpg')
       ? await pipeline.jpeg(jpegSettings(key)).toBuffer()
       : await pipeline.png({ palette: true, quality: releaseConfig.pngQuality, dither: releaseConfig.pngDither,

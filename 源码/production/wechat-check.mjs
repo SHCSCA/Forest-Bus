@@ -30,6 +30,7 @@ for(const profile of [
   const stored=new Map(),cloud=new Map();
   let gesture=false,needsGesture=false,toneCount=0,permission=false,settingsReads=0,settingsOpens=0,clubVisible=false,clubCreations=0;
   const forbidden=[],photos=[],shares=[];
+  let recommendationPages=0,recommendationLoads=0,recommendations=0,recommendFailure=false,closeRecommendation;
   let clubStyle;
   const param=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
   const node=()=>({connect(){},disconnect(){},start(){},stop(){}});
@@ -64,16 +65,31 @@ for(const profile of [
     createGameClubButton({style}){clubCreations++;clubStyle=style;return {style,show(){clubVisible=true;},hide(){clubVisible=false;}};},
     createCanvas:()=>canvas,createImage:()=>({}),createWebAudioContext:()=>audio,loadSubpackage:({success})=>success(),
     getWindowInfo:()=>({windowWidth:width,windowHeight:height,pixelRatio,safeArea}),
+    getAppBaseInfo:()=>({SDKVersion:'3.8.6'}),
     getMenuButtonBoundingClientRect:()=>menu,onHide(fn){hide=fn;},onShow(fn){show=fn;},
     onAudioInterruptionEnd(fn){interruptionEnd=fn;},
     onTouchStart(fn){start=fn;},onTouchEnd(fn){end=fn;},
     getStorageSync:key=>structuredClone(stored.get(key)),setStorageSync:(key,v)=>stored.set(key,structuredClone(v)),
-    setUserCloudStorage({KVDataList}){for(const {key,value} of KVDataList)cloud.set(key,value);},
+    setUserCloudStorage({KVDataList,complete}){for(const {key,value} of KVDataList)cloud.set(key,value);complete();},
     getOpenDataContext:()=>({canvas:shared,postMessage:data=>listener(data)}),
     createRewardedVideoAd:()=>({onClose(fn){closeAd=fn;},async load(){},async show(){adShown++;}})
   };
+  if(system==='iOS')wx.createPageManager=()=>{
+    recommendationPages++;
+    return {
+      on(event,fn){if(event==='destroy')closeRecommendation=fn;},
+      async load(){recommendationLoads++;},
+      async show({openlink}){
+        assert.ok(gesture,'Recommendation must open from the player tap');
+        assert.match(openlink,/^TWFRCqV5.*VFw$/);
+        recommendations++;
+        if(recommendFailure)throw new Error('Simulated recommendation error');
+      },
+      destroy(){closeRecommendation?.();}
+    };
+  };
   const ctx={wx,GameGlobal:{performance:{now:()=>now},requestAnimationFrame(fn){frame=fn;}},
-    require:id=>id==='./settings.js'?{rewardedAdUnitId:'simulated-test-unit'}:requireGame(id),setTimeout,clearTimeout};
+    require:id=>id==='./settings.js'?{rewardedAdUnitId:'simulated-test-unit',friendRanking:true}:requireGame(id),setTimeout,clearTimeout};
   new vm.Script(observed).runInNewContext(ctx);
   const {game}=ctx;
   const advance=ms=>{now+=ms;frame();};
@@ -95,9 +111,30 @@ for(const profile of [
     }
   }
   advance(1500);unobstructed('home');
+  assert.equal(cloud.size,0,'Zero clears should not create a ranked score');
   assert.deepEqual(forbidden,[]);assert.equal(settingsReads,0);assert.equal(game.view().panel,null);
   assert.ok(clubVisible&&clubStyle.top>=menu.bottom);assert.equal(clubCreations,1);
   for(const action of ['settings','shop']){touch(action);assert.equal(clubVisible,false);touch('close');assert.equal(clubVisible,true);}
+  advance(1200);await turn();
+  assert.equal(recommendationLoads,system==='iOS'?1:0);
+  touch('settings');
+  assert.equal(recommendations,0);
+  if(system==='iOS'){
+    const before=structuredClone(game.view().profile);
+    touch('recommend');touch('recommend');await turn();
+    assert.equal(recommendations,1,'Repeated taps while opening use a single request');
+    assert.equal(recommendationPages,1);
+    closeRecommendation({isRecommended:true});
+    before.recommend.done=true;
+    assert.equal(stored.get('forest-bus-v3.snapshot-v1').progress.recommend.done,true);
+    recommendFailure=true;
+    touch('recommend');await turn();
+    recommendFailure=false;
+    touch('recommend');await turn();
+    assert.equal(recommendationPages,3,'Closing or a failed show allows a fresh attempt');
+    assert.deepEqual(game.view().profile,before);
+  }else assert.ok(!game.targets().some(box=>box.action==='recommend'));
+  touch('close');
   touch('settings');touch('guide');assert.equal(clubVisible,false);touch('close');touch('close');assert.equal(clubVisible,true);
   touch('rank');unobstructed('rank');assert.equal(clubVisible,false);assert.equal(settingsReads,1);
   assert.equal(query,undefined);assert.equal(words.filter(x=>x==='虚拟搭子').length,7);
@@ -120,7 +157,8 @@ for(const profile of [
   assert.ok(game.view().visual.transit.some(e=>e.kind==='in'));
   const {timestamp:flushedAt,...flushed}=stored.get('forest-bus-v3.run');
   assert.ok(flushedAt>=writtenAt,'hiding can flush the same board under a fresh timestamp');
-  assert.deepEqual(flushed,disk);
+  assert.ok(flushed.stats.elapsedMs>=disk.stats.elapsedMs&&flushed.stats.elapsedMs-disk.stats.elapsedMs<30000);
+  assert.deepEqual(flushed,{...disk,stats:{...disk.stats,elapsedMs:flushed.stats.elapsedMs}});
   touch('map');unobstructed('map');touch('close');
 
   touch('openbay',3);await turn();assert.equal(adShown,1);assert.equal(audio.state,'suspended');
@@ -150,6 +188,9 @@ for(const profile of [
   assert.equal(game.view().coffee.count,5);
   assert.equal(cloud.get('station'),'1','the station result is uploaded when play settles');
   assert.equal(cloud.get('stars'),'2');
+  const official=JSON.parse(cloud.get('Station')).wxgame;
+  assert.equal(official.score,1);
+  assert.ok(Number.isInteger(official.update_time)&&Math.abs(Date.now()/1000-official.update_time)<10);
   assert.equal(settingsReads,2,'publishing a score does not request friend permissions');
   touch('home');touch('rank');
   assert.equal(cloud.get('station'),'1');assert.equal(cloud.get('stars'),'2');

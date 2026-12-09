@@ -1,6 +1,58 @@
 import {releaseConfig} from './release-config.mjs';
 import {guardGame,logGameError} from './diagnostics.mjs';
 
+export function createRecommendation(wx){
+  if(typeof wx.createPageManager!=='function')return;
+  const sdk=guardGame('recommend.version',()=>wx.getAppBaseInfo?.()?.SDKVersion??wx.getSystemInfoSync?.()?.SDKVersion,'')();
+  const [major,minor,patch]=String(sdk??'').split('.').map(Number);
+  const canGuide=major>3||major===3&&(minor>8||minor===8&&patch>=6);
+  const options={openlink:'TWFRCqV5WeM2AkMXhKwJ03MhfPOieJfAsvXKUbWvQFQtLyyA5etMPabBehga950uzfZcH3Vi3QeEh41xRGEVFw'};
+  let page,opening=false;
+  function openPage(){
+    const current={manager:wx.createPageManager()};
+    page=current;
+    if(canGuide)guardGame('recommend.events',()=>{
+      current.manager.on?.('destroy',result=>{
+        if(page!==current)return;
+        page=null;
+        current.onClose?.(result);
+      });
+      current.manager.on?.('error',()=>{if(page===current)page=null;});
+    })();
+    return current;
+  }
+  async function preload(){
+    if(page)return;
+    let current;
+    try{
+      current=openPage();
+      current.loading=Promise.resolve(current.manager.load?.(options));
+      await current.loading;
+    }catch(error){
+      if(page===current)page=null;
+      logGameError('recommend.preload',error);
+    }finally{if(current)current.loading=null;}
+  }
+  async function open(onClose){
+    if(opening)return true;
+    opening=true;
+    try{
+      if(page?.loading)await page.loading.catch(()=>{});
+      const current=page??openPage();
+      current.onClose=onClose;
+      await current.manager.show(options);
+      return true;
+    }catch(error){
+      const failed=page;
+      page=null;
+      guardGame('recommend.destroy',()=>failed?.manager.destroy?.())();
+      logGameError('recommend.show',error);
+      return false;
+    }finally{opening=false;}
+  }
+  return {preload,open,canGuide};
+}
+
 export function wechatRanks(wx){
   let epoch=0,ctx=null,refresh=null;
   function ranks(show=true,info={},onMode){
@@ -44,12 +96,23 @@ export function wechatRanks(wx){
       return true;
     }catch(error){logGameError('rank.setting',error);return false;}
   }
+  let publishing=false,queuedScore=null;
   function publishRank(station,stars){
-    if(!Number.isInteger(station)||station<1)return;
+    if(!Number.isInteger(station)||station<1||!wx.setUserCloudStorage)return;
+    if(publishing){queuedScore={station,stars};return;}
+    publishing=true;
+    function complete(){
+      publishing=false;
+      const next=queuedScore;
+      queuedScore=null;
+      if(next)publishRank(next.station,next.stars);
+    }
     try{
-      wx.setUserCloudStorage?.({KVDataList:[{key:'station',value:String(station)},{key:'stars',value:String(stars)}],
-        fail:error=>logGameError('rank.publish',error)});
-    }catch(error){logGameError('rank.publish',error);}
+      const value=JSON.stringify({wxgame:{score:station,update_time:Math.floor(Date.now()/1000)}});
+      wx.setUserCloudStorage({KVDataList:[
+        {key:'station',value:String(station)},{key:'stars',value:String(stars)},{key:'Station',value}
+      ],fail:error=>logGameError('rank.publish',error),complete});
+    }catch(error){logGameError('rank.publish',error);complete();}
   }
   return {ranks,openRankSettings,publishRank};
 }

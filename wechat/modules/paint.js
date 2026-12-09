@@ -65,7 +65,7 @@ function gameBoard(c,media,view) {
   label(c,(level.id===0?'每日班次':String(level.id).padStart(2,'0')+' 站')+' · '+level.title,23,stage.headerY+17,13.8,warm,{bold:true,max:headerTextW});
   const count=visual.queues.reduce((n,l)=>n+l.length,0);
   const category=level.id>0&&level.id<=5?'训练 '+level.id+'/5':level.id>=151?'雨季萤火线':level.id>=101?'樱花温泉线':practice?'自由试玩':titles[level.type];
-  label(c,chapter.clock+'   '+category+'   '+count+' 位候车',23,stage.headerY+34,10.1,'#735434',{max:headerTextW});
+  label(c,view.challengeText?'好友纪录：'+view.challengeText:chapter.clock+'   '+category+'   '+count+' 位候车',23,stage.headerY+34,10.1,'#735434',{max:headerTextW});
   const controls=stage.controlsY;
   if(timerVisible)drawTimer(c,view,headW);
   if((scene||hasWorn(view.profile.skins.equippedByColor))&&view.linePackState==='failed')
@@ -196,7 +196,7 @@ function card(c,v,title,body,actions,options={}) {
   wood(c,x,y,w,h,14);
   if(options.close)button(c,v.hitboxes,'',x+w-47,y+14,30,29,'close',null,'cream','close');
   label(c,title,x+21,y+39,23,warm,{bold:true,serif:true,max:w-(options.share?116:49)});
-  if(options.share)button(c,v.hitboxes,'分享战绩',x+w-94,y+23,75,29,'share');
+  if(options.share)button(c,v.hitboxes,options.share,x+w-94,y+23,75,29,'share');
   if(options.rating){
     for(let i=0;i<3;i++){
       const lit=i<options.rating,xStar=x+w/2+(i-1)*39;
@@ -222,7 +222,8 @@ function card(c,v,title,body,actions,options={}) {
 function settings(c,v) {
   const {audio,hitboxes,prefs}=v,h=467,y=(v.stage.h-h)/2;
   card(c,v,'声音和画面',null,[],{h,close:true});
-  button(c,hitboxes,'玩法说明',46,y+55,273,29,'guide');
+  button(c,hitboxes,'玩法说明',46,y+55,v.canRecommend?132:273,29,'guide');
+  if(v.canRecommend)button(c,hitboxes,'推荐游戏',187,y+55,132,29,'recommend');
   label(c,'报站配音',47,y+105,13,warm,{bold:true});
   const styles=[['温柔女声','human'],['动物站铃','animal'],[v.voicePackState==='loading'?'下载中':v.voicePackState==='failed'?'重试方言':'东北老铁','dongbei']];
   styles.forEach(([text,key],i)=>button(c,hitboxes,text,46+i*92,y+115,89,30,'voiceStyle',key,prefs.voiceStyle===key?'main':'cream'));
@@ -295,7 +296,7 @@ function render(context,v,media) {
   if(panel){
     // 弹窗显示期间拦截底层点击。
     v.hitboxes=hitList(v);
-    const cardPanel=['settings','mechanic','story','memory','win','lost','ad','tip','restart','decorPreview','skinPreview','coffee','timeout','dialect'].includes(panel.name);
+    const cardPanel=['settings','mechanic','story','memory','challengeInvite','win','lost','ad','tip','restart','decorPreview','skinPreview','coffee','timeout','dialect'].includes(panel.name);
     const center=v.stage.h/2;
     const timeoutRescue=panel.name==='timeout'&&v.canReward&&v.timer.extensions<2;
     const showImmediately=v.reduce||panel.name==='timeout'&&!timeoutRescue;
@@ -333,9 +334,15 @@ function render(context,v,media) {
     else if(panel.name==='mechanic')drawMechanic(c,v);
     else if(panel.name==='story')story(c,media,v);
     else if(panel.name==='rank')paintRankPanel(c,v,pageTop,pageFooter,button,media);
+    else if(panel.name==='challengeInvite'){
+      const target=panel.card;
+      card(c,v,'好友邀你试试第 '+target.stop+' 站','好友纪录：'+target.stars+' 星 · '+target.uses+' 道具 · '+target.sec+' 秒。\n这次试玩单独计分，你的主线可以随时继续。',
+        [{label:'开始同关挑战',action:'challengeStart'},{label:'留在车站',action:'close'}]);
+    }
     else if(panel.name==='memory'){
       const [n,name,,,,,quote]=memories[panel.index];
-      card(c,v,name,'第 '+n+' 站'+(panel.reward?' · 获得 '+panel.reward+' 张车票'+(n===100?'和磁铁券':''):''),[{label:'返回手账',action:'diary'}],{h:389});
+      const back=panel.received?{label:v.profile.cleared.length?'继续我的旅程':'去坐第一班车',action:'play'}:{label:'返回手账',action:'diary'};
+      card(c,v,name,'第 '+n+' 站'+(panel.received?' · 好友寄来的明信片':panel.reward?' · 获得 '+panel.reward+' 张车票'+(n===100?'和磁铁券':''):''),[back],{h:389,share:v.kind==='wechat'?'寄给朋友':false});
       const y=center-102,w=265,h=181;
       rect(c,48,y-6,w+12,h+24,5,'#fff6dc','#a88962');
       c.save();c.beginPath();c.rect(54,y,w,h);c.clip();
@@ -346,7 +353,7 @@ function render(context,v,media) {
         c.fillRect(54,y,w,h);
       }
       c.restore();
-      if(!panel.reward||v.reduce||v.panelAge>=550){
+      if(!panel.received&&(!panel.reward||v.reduce||v.panelAge>=550)){
         c.save();c.translate(290,y+h+7);c.rotate(-.12);
         rect(c,-26,-9,52,18,3,'#af4c3f','#8a342b');
         label(c,'已通车',0,0,9,'#fff1cf',{bold:true,align:'center'});c.restore();
@@ -392,12 +399,15 @@ function render(context,v,media) {
       else actions.push({label:v.practice?'回站点地图':'回车站',action:v.practice?'map':'home'});
       if(panel.reward&&!panel.double&&!v.practice&&v.canReward)actions.push({label:v.kind==='web'?'演示双倍车票':'看视频 · 双倍车票',action:'double',icon:'ticket'});
       if(!actions.some(choice=>choice.action==='home'))actions.push({label:'返回车站',action:'home'});
+      const recommend=panel.recommend&&!v.profile.recommend.done;
+      if(recommend)actions.push({label:'喜欢这站？推荐给朋友',action:'recommend',kind:'cream'});
       const streak=v.streak?' · '+v.profile.streak+' 连胜':'';
       const milestone=panel.reward&&v.streak&&v.profile.streak===3?'\n下一站起，六座巴士将戴上金冠。':
         panel.reward&&v.streak&&v.profile.streak===5?'\n六座巴士的金冠升级，下一站会闪星光。':'';
       const blueprint=panel.blueprint>0?'\n+'+panel.blueprint+' 车站蓝图券':'';
       const relay=v.stats.maxRelay>=2?v.stats.maxRelay+' 车连发 · ':'';
-      card(c,v,title,body+streak+milestone+blueprint+'\n'+relay+'送走 '+v.stats.totalBoarded+' 位森系通勤客',actions,{h:369,rating:panel.rating,share:!v.practice});
+      const result=panel.comparison?'本次 '+panel.record.stars+' 星 · '+panel.record.uses+' 道具 · '+panel.record.sec+' 秒':body;
+      card(c,v,panel.comparison||title,result+streak+milestone+blueprint+'\n'+relay+'送走 '+v.stats.totalBoarded+' 位森系通勤客',actions,{h:recommend?413:369,rating:panel.rating,share:v.kind==='wechat'&&panel.record?(panel.comparison?'回敬战报':'邀友挑战'):!v.practice?'分享战绩':false});
     } else if(panel.name==='lost'){
       const actions=[];
       if(panel.rescue){

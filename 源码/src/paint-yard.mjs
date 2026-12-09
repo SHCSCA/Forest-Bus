@@ -1,5 +1,6 @@
 import {drawGate,drawImpact,drawVip} from './event-paint.mjs';
 import {releaseConfig} from './release-config.mjs';
+import {coachConfig} from './coach-config.mjs';
 import {activeCars,directions,footprint,inspection,passenger,vehicle} from './core.mjs';
 import {clamp,width} from './layout.mjs';
 import {easeOutBack,smooth} from './effects.mjs';
@@ -225,7 +226,7 @@ export function road(c,media,view) {
       const style=vehicleSkin(equipped,car.color);
       const arrived=t-(parked.landed??-Infinity);
       const boarded=t-(parked.boarded??-Infinity);
-      const settle=releaseConfig.coaches.stop[car.cap];
+      const settle=coachConfig.stop[car.cap];
       const closing=parked.closeAt===undefined?0:reduce?1:smooth((t-parked.closeAt)/Math.max(1,parked.leaveAt-parked.closeAt));
       const opened=reduce?1:smooth(arrived/(car.cap===6?106:78));
       const crown=car.blind&&!visual.revealed.has(car.id)?0:view.streak;
@@ -569,7 +570,7 @@ export function motion(c,media,view) {
     if(!reduce&&clip.kind!=='lift') {
       const cloudCount=Math.min(trailLimit,v.cap===6?5:3);
       trailLimit-=cloudCount;
-      const age=t-clip.begin,tail=releaseConfig.coaches.tail[v.cap];
+      const age=t-clip.begin,tail=coachConfig.tail[v.cap];
       const fade=style&&clip.kind==='out'?1-smooth((age-tail*.5)/(tail*.5)):1-smooth((u-.70)/.30);
       for(let i=cloudCount;i>=1;i--){
         const lag=(i-1)*39+9,particleAge=age-lag;

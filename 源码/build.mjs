@@ -116,6 +116,8 @@ const wxPath=path.join(dest,'微信小游戏');
 await mkdir(wxPath,{recursive:true});
 await cp(path.join(root,'wechat'),wxPath,{recursive:true,dereference:true});
 await packageWechatMedia(root,files,wxPath);
+for(const name of ['coach-config','release-config','guide-catalog','animal-audio-config'])
+  await rm(path.join(wxPath,'open-data',name+'.js'),{force:true});
 // 复用旧输出目录时只清理已经退役的生成文件。
 for(const key of ['lake-dawn','sakura-night']){
   await rm(path.join(wxPath,'packs','worlds','assets','worlds',key+'.jpg'),{force:true});

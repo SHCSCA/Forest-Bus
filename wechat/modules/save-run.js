@@ -30,6 +30,7 @@ function cleanRun(run, count=releaseConfig.totalStops) {
     stats:Object.fromEntries(['uses','maxRelay','totalBoarded'].map(key=>[key,Number.isSafeInteger(run.stats?.[key])&&run.stats[key]>=0?run.stats[key]:0])),
     timestamp:Number.isSafeInteger(run.timestamp)?run.timestamp:0};
   if(run.timer&&Number.isFinite(run.timer.remaining))data.timer=restoreTimer(run.timer);
+  if(Number.isSafeInteger(run.stats?.elapsedMs)&&run.stats.elapsedMs>=0)data.stats.elapsedMs=run.stats.elapsedMs;
   while(data.history.length && storageBytes(data)>releaseConfig.runBytes)data.history.shift();
   return storageBytes(data)<=releaseConfig.runBytes?data:null;
 }

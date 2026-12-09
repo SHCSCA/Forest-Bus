@@ -1,14 +1,13 @@
 'use strict';
 const {mechanicCards}=require("./guide-catalog.js");
 const {animalAudio}=require("./animal-audio-config.js");
-const {coachConfig}=require("./coach-config.js");
+const {rankConfig}=require("./rank-config.js");
 
 
 
 
 const releaseConfig = Object.freeze({
-  version: '3.4.12',
-  coaches: coachConfig,
+  version: '3.4.14',
   animalAudio,
   mechanicCards,
   chapterBpms: Object.freeze([104,112,108,102,94]),
@@ -21,16 +20,13 @@ const releaseConfig = Object.freeze({
   starBox: Object.freeze({step:15,tickets:50,undo:1}),
   timing: Object.freeze({preview:120,spotFade:200,paw:750,card:180,latch:40,flash:45,shake:120,
     pair:75,ticketFlight:565,ticketGap:34,ticketCount:7,vip:720,gate:180,gateCatch:130,gateRing:220,impact:260,rescue:950}),
-  totalStops: 200,
+  ...rankConfig,
   galleryPack: 'gallery',
   galleryRoot: 'packs/gallery/',
   galleryDecorFrom: 8,
   historyLimit: 30,
   snapshotBytes: 425_000,
   runBytes: 240_000,
-  rankRows: 8,
-  rankWidth: 600,
-  rankHeight: 640,
   imageAttempts: 2,
   imageRetryMs: 1200,
   jpegQuality: 71,
@@ -59,7 +55,7 @@ function wechatAssetPack(key) {
   // The finished paintings are fetched only once their station is complete.
   if(key==='worlds/lake-finished.webp'||key==='worlds/lake-overview.webp')return 'gallery';
   if(key==='worlds/sakura-finished.webp'||key==='scenes/route.webp')return 'line23';
-  if(key==='decor/05.webp')return 'worlds';
+  if(key==='decor/05.webp'||key==='decor/06.webp')return 'worlds';
   if (isGalleryArt(key)) return releaseConfig.galleryPack;
   if (key.startsWith('worlds/') && !key.endsWith('-preview.webp')) return 'worlds';
   if (key.startsWith('line23/')) return 'line23';

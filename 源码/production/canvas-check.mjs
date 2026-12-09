@@ -72,7 +72,7 @@ assert.ok(tall.view().profile.tickets>=20);
 assert.equal(tall.view().profile.next,2);
 tall.photo('04-win');
 tall.tap('home');
-for(const [panel,footer,value] of [['shop','shopPage',1],['diary'],['rank','share']]){
+for(const [panel,footer,value] of [['shop','shopPage',1],['diary','diaryPage',1],['rank','share']]){
   tall.tap(panel);
   assert.equal(tall.target('close').y,tall.view().stage.headerY);
   if(footer){
@@ -452,6 +452,25 @@ for(const index of [1,91]){
   assert.equal(saved.view().t,time+17);
 }
 
+for(const [stop,done,expected] of [[2,false,false],[3,false,false],[4,false,false],[5,false,true],[5,true,false]]){
+  let shown=0;
+  const game=surface({kind:'wechat',preferences:{reduce:true},profile:{
+    next:stop,cleared:Array.from({length:stop-1},(_,i)=>i+1),streak:2,recommend:{done}
+  },overrides:{recommend:{canGuide:true,preload(){},async open(){shown++;return true;}}}});
+  game.tick(1510);game.tap('play');
+  if(game.view().panel?.name==='story')game.tap('skip');
+  if(game.view().panel?.name==='mechanic')game.tap('mechanicOK');
+  for(const entry of deck[stop-1].route){
+    game.tap('car',typeof entry==='string'?entry:entry.id);
+    game.until(()=>settled(game));
+  }
+  game.until(()=>game.view().panel?.name==='win');
+  assert.equal(Boolean(game.target('recommend')),expected);
+  assert.equal(shown,0,'Winning alone does not open the native component');
+  assert.equal(game.view().profile.recommend.promptCount,Number(expected));
+  if(expected){game.tap('recommend');assert.equal(shown,1);}
+}
+
 const tenth=surface({profile:{next:10}});
 tenth.tick(1510);tenth.tap('play');
 for(const id of ['4','1','5','6']){
@@ -526,5 +545,27 @@ assert.equal(purse.view().profile.tickets,850);
 assert.equal(purse.view().profile.supplies.magnet,1);
 assert.deepEqual(purse.view().profile.memories,[5,100]);
 assert.equal(purse.memory.get('progress').supplies.magnet,1);
+
+purse.tap('diary');purse.tap('diaryPage',1);
+assert.equal(purse.target('memory'),undefined,'Page two is visible before the first new photo unlocks');
+purse.tap('diaryPage',0);assert.ok(purse.target('memory',8));
+const lateStops=[101,110,120,130,150,151,165,185,200];
+const veteran=surface({kind:'wechat',profile:{cleared:[100,...lateStops],memories:[100],tickets:0}});
+veteran.tick(1510);veteran.tap('diary');
+assert.equal(veteran.view().panel.page,1);
+for(const [i,stop] of lateStops.entries()){
+  assert.ok(media.get('album/'+(10+i)+'.webp')?.width,'Missing new diary artwork for stop '+stop);
+  veteran.tap('memory',9+i);
+  assert.equal(veteran.view().panel.reward,60);
+  assert.ok(veteran.view().profile.memories.includes(stop));
+  veteran.tap('diary');assert.equal(veteran.view().panel.page,1);
+}
+veteran.photo('18-diary-second-volume');
+const reopened=surface({kind:'wechat',snapshot:veteran.memory.get('snapshot-v1')});
+reopened.tick(1510);reopened.tap('diary');reopened.tap('memory',17);
+assert.equal(reopened.view().panel.reward,0);
+assert.equal(reopened.view().profile.tickets,lateStops.length*60);
+assert.deepEqual(reopened.view().profile.memories,[100,...lateStops]);
+reopened.tick(740);reopened.photo('19-diary-last-bus');
 
 console.log('Canvas routes passed at small, reference and full-screen sizes. Splash, cap, board geometry, tap and drag, first and last route, 14-rider relay, particles, overlapping unlock, tool buffer, rescue, decor, preferences and legacy-save migration checked.');

@@ -41,12 +41,90 @@ function launch(disk, config={},overrides={}) {
   return {game:box.game,tick,tap,hide:()=>hide(),words,authorizations:()=>authorizations};
 }
 const disk=new Map([['forest-bus-v3.progress',{next:2,cleared:[1],tickets:37}]]);
-const first=launch(disk);
+const uploads=[];
+const single=launch(structuredClone(disk),{},{
+  setUserCloudStorage(){uploads.push('unexpected write');},
+  getOpenDataContext(){uploads.push('unexpected friend context');}
+});
+single.tap('rank');
+assert.equal(single.game.view().panel.mode,'local');
+const personal=single.game.view().panel.board;
+assert.equal(personal.station,1);assert.equal(personal.identity.stars,3);
+assert.equal(single.words.filter(word=>word==='虚拟搭子').length,7);
+for(let station=0;station<=200;station++){
+  const board=rankBoard([],{station,maxStop:200},'local');
+  const stops=board.rows.filter(row=>!row.self).map(row=>row.station);
+  assert.equal(new Set(stops).size,7);
+  assert.ok(stops.every(n=>Number.isInteger(n)&&n>=0&&n<=200));
+  if(station>0)assert.ok(stops.some(n=>n<station));
+  if(station<200)assert.ok(stops.some(n=>n>station));
+}
+single.tap('close');single.tap('play');
+for(const id of cases[1].route){single.tap('car',id);single.tick(5000);}
+single.tick(1500);
+assert.equal(single.game.view().panel.name,'win');
+single.tap('home');single.tap('rank');
+assert.equal(single.game.view().panel.board.station,2);
+assert.deepEqual(single.game.view().panel.board.rows.filter(row=>!row.self),personal.rows.filter(row=>!row.self));
+assert.ok(single.game.view().panel.board.myRank<personal.myRank);
+assert.equal(single.authorizations(),0);assert.deepEqual(uploads,[]);
+const first=launch(disk,{friendRanking:true},{
+  setUserCloudStorage(options){uploads.push(options);}
+});
+assert.equal(uploads.length,1);
+const restoredScore=Object.fromEntries(uploads[0].KVDataList.map(({key,value})=>[key,value]));
+assert.equal(restoredScore.station,'1');
+assert.equal(restoredScore.stars,'3');
+assert.equal(JSON.parse(restoredScore.Station).wxgame.score,1);
+first.tick(3000);assert.equal(uploads.length,1,'Home frames must not repeat cold-start reporting');
+uploads[0].complete();
 assert.equal(first.authorizations(),0);
 first.tap('play');
 for(const id of cases[1].route.slice(0,2)){first.tap('car',id);first.tick(5000);}
 assert.equal(first.game.view().state.moves,2);assert.equal(first.game.view().state.status,'playing');
 const before=structuredClone(first.game.view().state);
+// A postcard and a challenge opened over an existing main-line save.
+const visitDisk=structuredClone(disk),cards=[],packs=[];
+let reenter,friendMenu,timeline,menus;
+const visit=launch(visitDisk,{},{
+  getLaunchOptionsSync:()=>({query:{memory:'200'}}),
+  onShow:fn=>{reenter=fn;},
+  onShareAppMessage:fn=>{friendMenu=fn;},onShareTimeline:fn=>{timeline=fn;},
+  showShareMenu:opts=>{menus=opts.menus;},shareAppMessage:payload=>cards.push(payload),
+  loadSubpackage:opts=>{packs.push(opts.name);opts.success();}
+});
+assert.deepEqual(Array.from(menus),['shareAppMessage','shareTimeline']);
+assert.equal(visit.game.view().panel.received,true);
+assert.equal(timeline().query,'memory=200');
+visit.tap('share');assert.equal(cards.at(-1).query,'memory=200');
+await turn();assert.ok(packs.includes('gallery'));
+assert.ok(!visit.game.view().profile.memories.includes(200));
+visit.tap('play');assert.deepEqual(structuredClone(visit.game.view().state),before);
+const target={pk:'1',stop:'2',stars:'3',uses:'0',sec:'666'};
+reenter({query:target});visit.tick();assert.equal(visit.game.view().panel.name,'challengeInvite');
+visit.tap('challengeStart');assert.equal(visit.game.view().practice,true);
+for(const id of cases[1].route){visit.tap('car',id);visit.tick(5000);}
+visit.tick(1500);
+assert.equal(visit.game.view().panel.comparison,'打破了好友纪录');
+assert.equal(visit.game.view().profile.tickets,37);
+assert.deepEqual(visit.game.view().profile.cleared,[1]);
+visit.tap('share');assert.match(cards.at(-1).query,/^pk=1&stop=2&stars=3&uses=0&sec=\d+$/);
+assert.equal(friendMenu().query,cards.at(-1).query);
+visit.tap('home');visit.tap('play');assert.deepEqual(structuredClone(visit.game.view().state),before);
+let posterUi,albumWrites=0;
+const photoCanvas=createCanvas(375,806);
+photoCanvas.toTempFilePath=opts=>opts.success({tempFilePath:'wxfile://tmp/station.png'});
+const posterGame=launch(new Map(),{},{
+  createCanvas:()=>photoCanvas,loadSubpackage:opts=>opts.success(),
+  showShareImageMenu(opts){posterUi=opts;opts.success();},
+  saveImageToPhotosAlbum(){albumWrites++;}
+});
+posterGame.tap('worldPanel');posterGame.tap('worldPoster');await turn();
+assert.equal(posterUi.path,'wxfile://tmp/station.png');assert.equal(albumWrites,0);
+assert.equal(posterGame.game.view().panel.name,'world');assert.equal(posterGame.game.view().posterMode,false);
+for(const query of [{memory:'199'},{...target,stop:'201'},{...target,sec:'NaN'}]){
+  assert.equal(launch(new Map(),{},{getLaunchOptionsSync:()=>({query})}).game.view().panel,null);
+}
 const second=launch(disk);
 assert.ok(second.words.includes('继续 · 第 2 站'));
 second.tap('play');assert.deepEqual(structuredClone(second.game.view().state),before);
@@ -89,10 +167,20 @@ let permission,requested=0;const messages=[];
 const wx={createCanvas:()=>({}),getOpenDataContext:()=>({canvas:{},postMessage:m=>messages.push(m)}),
   getSetting:({success})=>success({authSetting:{'scope.WxFriendInteraction':permission}}),
   authorize:({success})=>{requested++;permission=true;success();}};
-const host=wechatHost(wx,{});
+const host=wechatHost(wx,{},{friendRanking:true});
 assert.equal(requested,0);host.ranks(true,info);assert.equal(requested,1);
 assert.equal(messages.at(-1).permission,'available');permission=false;host.ranks(true,info);
 assert.equal(messages.at(-1).permission,'denied');assert.equal(requested,1);
+const writes=[];
+const reporter=wechatHost({...wx,setUserCloudStorage:options=>writes.push(options)},{},{friendRanking:true});
+for(const station of [5,6,7])reporter.publishRank(station,station*3);
+assert.equal(writes.length,1,'Wait for the previous station write before sending a newer score');
+writes[0].complete();
+assert.equal(writes.length,2);
+const latest=Object.fromEntries(writes[1].KVDataList.map(({key,value})=>[key,value]));
+assert.equal(latest.station,'7');assert.equal(latest.stars,'21');assert.equal(JSON.parse(latest.Station).wxgame.score,7);
+writes[1].fail({errMsg:'模拟排行榜断网'});writes[1].complete();
+reporter.publishRank(7,21);assert.equal(writes.length,3,'The next report retries a failed score');
 const calls=[];let now=0,finish,fail;
 const imageHost=wechatHost({createCanvas:()=>({}),createImage:()=>({width:8,height:8}),
   loadSubpackage:opts=>{calls.push(opts.name);finish=opts.success;fail=opts.fail;}},{performance:{now:()=>now}});

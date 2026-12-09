@@ -12,7 +12,7 @@ const {label,line,oval,pictogram,pressScale,rect}=require("./paint-kit.js");
 
 const ink='#493d31',outline='#745a43',cream='#fff7e7';
 const navItems=[
-  ['worldPanel','建设'],['shop','装扮'],['diary','手账'],['rank','排行']
+  ['worldPanel','建设'],['shop','装扮'],['diary','手账'],['rank','战绩']
 ];
 
 function glass(c,x,y,w,h,r=h/2){
@@ -271,7 +271,7 @@ function homeHud(c,v,worldId){
 
 function tourHud(c,v){
   const y=v.stage.h-Math.max(v.stage.bottom,8)-42;
-  for(const [x,w,name,action] of [[72,113,'保存纪念海报','worldPoster'],[193,110,'退出巡礼','worldExitShowcase']]){
+  for(const [x,w,name,action] of [[72,113,v.kind==='wechat'?'晒车站':'保存纪念海报','worldPoster'],[193,110,'退出巡礼','worldExitShowcase']]){
     glass(c,x,y,w,34);
     label(c,name,x+w/2,y+17,11.5,ink,{align:'center',bold:true});
     hit(v,x,y,w,34,action);

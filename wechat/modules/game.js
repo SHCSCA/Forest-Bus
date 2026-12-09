@@ -33,6 +33,8 @@ const {worldArtLayout}=require("./world-art-layout.js");
 const {dongbeiVoiceText}=require("./voice-ext.js");
 const {createImageCache}=require("./image-cache.js");
 const {createStationVista}=require("./station-vista.js");
+const {readShareCard,recordText,challengeResult}=require("./share-cards.js");
+
 
 
 
@@ -106,6 +108,7 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
   let pressed=null,released=null,panelSeen=null,panelAt=0,buffered=null,interstitialBusy=false;
   let petalAt=0,weatherAt=0,lastFullSlot=0;
   let stats=journeyStats(level,state),guide=null,crisis=false;
+  let pendingCard=null,lastCard='',challenge=null,elapsedBefore=0;
   const timing=releaseConfig.timing;
   const splashAt=host.clock(),splashUntil=splashAt+1500;
   let events=host.get('recent-turns')||[];
@@ -123,6 +126,42 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
     }
   }
   function nudge(text,ms=1700) {toastData={text,until:t+ms};}
+  function sharePayload(){
+    let title=shareTitle(profile),query='from=station',art='scenes/home.webp';
+    if(panel?.name==='memory'){
+      const [stop,name]=memories[panel.index];
+      title='寄你一张森林明信片：'+name;query='memory='+stop;
+      art='album/'+String(panel.index+1).padStart(2,'0')+'.webp';
+    }else if(panel?.record){
+      const {stars,uses,sec}=panel.record;
+      title='来挑战森林巴士第 '+level.id+' 站 · '+recordText(panel.record);
+      query='pk=1&stop='+level.id+'&stars='+stars+'&uses='+uses+'&sec='+sec;
+      art='scenes/'+chapters[level.theme].look+'.webp';
+    }
+    return {title,query,imageUrl:host.shareCover?.(art,getArt(art))};
+  }
+  function receiveCard(query){
+    const card=readShareCard(query,memories,levels);
+    if(!card){lastCard='';return;}
+    const key=JSON.stringify(card);
+    if(key===lastCard)return;
+    lastCard=key;pendingCard=card;
+    if(screen==='game')nudge('已收到好友卡片，回车站后查看。');
+  }
+  function openPendingCard(){
+    if(!pendingCard||panel||homeShowcase||posterMode||host.privacy?.needed||frozen!==null||adBusy||interstitialBusy)return;
+    if(screen==='game'&&!dailyKey&&!practice&&state.status==='playing'&&!isAnimating()&&!preferRecoveredRun()){
+      remember(true);
+      if(!saves.localOK)return;
+      toHome();
+    }
+    if(screen!=='home'||panel)return;
+    const card=pendingCard;pendingCard=null;
+    if(card.type==='memory'){
+      preloadPack('gallery',true);
+      panel={name:'memory',index:card.index,received:true};
+    }else panel={name:'challengeInvite',card};
+  }
   function preloadPack(name,again=false){
     const state=packStates[name];
     if(state==='ready'||state==='loading'||state==='failed'&&!again)return;
@@ -183,7 +222,7 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(screen!=='game'||practice||dailyKey)return;
     if(lastSavedState===state&&!force||preferRecoveredRun())return;
     lastSavedState=state;
-    run={id:level.id,board:boardSignature(level),state,history:history.slice(-releaseConfig.historyLimit),timestamp:Date.now(),stats:{...stats}};
+    run={id:level.id,board:boardSignature(level),state,history:history.slice(-releaseConfig.historyLimit),timestamp:Date.now(),stats:{...stats,elapsedMs:Math.round(elapsedBefore+t-hudStarted)}};
     if(runTimer)run.timer={remaining:runTimer.remaining,extensions:runTimer.extensions};
     saves.field('run',run);
   }
@@ -245,11 +284,12 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
     track('story_end',{scene:p.index,skipped:t<p.endAt});
     p.onClose?.();
   }
-  function begin(next,{isPractice=false,date='',resume=false,chapterScene=true}={}) {
+  function begin(next,{isPractice=false,date='',resume=false,chapterScene=true,target=null}={}) {
     abandonLostRun();
     attemptId++;buffered=null;pressed=null;lastFullSlot=0;
     level=resume?levelForRun(next,run):next;
     practice=isPractice;dailyKey=date;
+    challenge=target;elapsedBefore=resume?(run?.stats?.elapsedMs||0):0;
     state=resume&&run?.id===level.id?run.state:initial(level);
     const timed=timedService(level,date,isPractice),savedTimer=resume?run?.timer:null;
     runTimer=timed?{...restoreTimer(savedTimer),last:t,lastSaved:t,lastSecond:null,warned:false,warningAt:-Infinity}:null;
@@ -371,7 +411,7 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
     }
     if(!practice&&used&&!dailyKey&&!profile.cleared.includes(level.id)&&profile.streak)
       saves.act({kind:'resetStreak'});
-    track('retry');begin(level,{isPractice:practice,date:dailyKey,chapterScene:false});
+    track('retry');begin(level,{isPractice:practice,date:dailyKey,chapterScene:false,target:challenge});
   }
   function updateTimer(){
     if(!runTimer||screen!=='game')return;
@@ -820,12 +860,18 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
       track('loss',{cause:state.cause});
       return;
     }
+    const firstClear=!practice&&!dailyKey&&!profile.cleared.includes(level.id);
+    const record=!dailyKey&&(!practice||challenge)?{stars:starsFor(stats.uses),uses:stats.uses,sec:Math.min(999999,Math.max(1,Math.round((elapsedBefore+t-hudStarted)/1000)))}:null;
     const previous=profile.tickets;
     const {reward:earned=0,blueprint=0}=awards();
     track('win',{earned,wave:state.waveEarned});
     au.play('success');
     const display=()=>{
-      panel={name:'win',reward:earned,blueprint,double:false,rating:starsFor(stats.uses)};
+      panel={name:'win',reward:earned,blueprint,double:false,rating:starsFor(stats.uses),record,
+        comparison:challenge&&record?challengeResult(record,challenge):''};
+      if(host.recommend?.canGuide&&firstClear&&earned>0&&level.id>=5&&
+        ([5,15,100,150,200].includes(level.id)||[3,5].includes(profile.streak)))
+        panel.recommend=saves.act({kind:'recommendPrompt',at:Date.now()}).ok;
       broadcast('clear',true);
       if(earned>0 && !practice && profile.normalWins%3===0)maybeInterstitial(true);
     };
@@ -898,7 +944,7 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
         break;
       case 'mechanicOK':{
         const m=panel.mechanic;
-        saves.act({kind:'mechanic',id:m.id});
+        if(!practice)saves.act({kind:'mechanic',id:m.id});
         panel=null;visual.mechanicHint={mechanic:m,at:t,until:t+m.duration};break;
       }
       case 'voiceStyle':selectVoice(value??(prefs.voiceStyle==='human'?'animal':'human'));break;
@@ -937,10 +983,12 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
         break;
       case 'worldExitShowcase':homeShowcase=false;panorama.setMode('overview',t,prefs.reduce);au.tour?.(0);break;
       case 'worldPoster':
-        if(!posterMode&&homeShowcase){
-          posterMode=true;paint();
+        if(!posterMode&&screen==='home'){
+          const previous=panel;panel=null;toastData=null;posterMode=true;paint();
           Promise.resolve().then(()=>host.savePoster?.()).catch(reportFailure('poster.save',false)).then(ok=>{
-            posterMode=false;nudge(ok?'纪念海报已保存。':'暂时无法保存，请检查相册权限。');
+            posterMode=false;panel=previous;
+            if(!ok)nudge('暂时无法打开海报，请稍后重试。');
+            else if(host.kind==='web')nudge('纪念海报已保存。');
           });
         }
         break;
@@ -991,6 +1039,16 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
         break;
       }
       case 'settings':panel={name:'settings'};au.hush();break;
+      case 'recommend':
+        if(panel?.name==='settings'||panel?.name==='win'&&panel.recommend&&!profile.recommend.done){
+          const origin=panel;
+          host.recommend?.open(result=>{
+            if(result?.isRecommended===true)saves.act({kind:'recommendDone'});
+          }).then(ok=>{
+            if(!ok&&panel===origin)nudge('暂时无法打开推荐，请稍后再试。');
+          });
+        }
+        break;
       case 'previewFx':
         if(panel?.name!=='settings')break;
         if(fxSample){stopFxSample();break;}
@@ -1069,7 +1127,11 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
       case 'joke':
         if(panel?.name==='lost'){panel.line=(panel.line+1)%3;react(undefined,panel.rider);}
         break;
-      case 'diary':toastData=null;panel={name:'diary'};break;
+      case 'diary':
+        toastData=null;
+        panel=panel?.name==='memory'?panel.back:{name:'diary',page:profile.cleared.some(id=>id>=101)?1:0};
+        break;
+      case 'diaryPage':panel.page=value;break;
       case 'memory':{
         const [stop]=memories[value]??[];
         if(!profile.cleared.includes(stop))return;
@@ -1079,7 +1141,16 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
         break;
       }
       case 'rank':openRank();break;
-      case 'share':if(!host.share(shareTitle(profile)))nudge('可以把试玩入口发给好友。');break;
+      case 'challengeStart':{
+        const target=panel?.card;
+        if(target)begin(levels[target.stop-1],{isPractice:true,chapterScene:false,target});
+        break;
+      }
+      case 'share':{
+        const payload=sharePayload();
+        if(!host.share(payload.title,payload))nudge('当前环境暂时无法分享。');
+        break;
+      }
       case 'car':chooseVehicle(value);break;
       case 'clue':showClue();break;
       case 'side':
@@ -1125,7 +1196,7 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
       streakRider:!practice&&!dailyKey&&profile.streak>=3&&!profile.cleared.includes(level.id)?level.lanes[0][0]?.id:null,
       exchangeCounts:profile.exchange.day===dayKey()?profile.exchange.counts:{},
       freeUndo:profile.undoVoucher&&!practice,adBusy,audio:au.config,prefs,reduce:prefs.reduce,cacheCanvas:host.cacheCanvas,
-      stage:layout,canReward:host.canReward,press:pressed?.hit??null,release:released,buffered:buffered?.name??null,
+      stage:layout,canReward:host.canReward,canRecommend:!!host.recommend,press:pressed?.hit??null,release:released,buffered:buffered?.name??null,
       panelAge:t-panelAt,splashAge:t-splashAt,queuePoint,
       panoramaOffset:panorama.offset,homeCamera:screen==='home'?panorama.state:null,homeGuide:homeGuide.step,
       homeProjection:screen==='home'?panorama.projection(posterMode):null,
@@ -1134,6 +1205,7 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
       homePackState:packStates.worlds,linePackState:packStates.line23,
       voicePackState:packStates['voice-ext'],coffee:coffeeState(profile.energy,Date.now()),
       timer:runTimer?{...runTimer}:null,boardPauseAt,
+      challengeText:challenge?recordText(challenge):'',
       notice:notice?.until>t?notice.text:'',chainNotice:notice?.style==='chain'?clamp((notice.until-t)/320):0,
       caption:caption?.until>t?caption.text:'',lastBay:ready.length===1?ready[0]:-1,
       waiting:Math.max(0,(t-lastAction)/1000),toast:toastData?.until>t?toastData.text:''
@@ -1185,9 +1257,10 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
     frameBoxes=render(context,v,getArt);
     drawHomeGuide(context,v,cameraHint);
     context.restore();
-    host.gameClub?.(screen==='home'&&!panel&&!homeShowcase&&!panorama.dragging&&!host.privacy?.needed&&frozen===null?clubRect(layout):null);
+    host.gameClub?.(screen==='home'&&!panel&&!homeShowcase&&!posterMode&&!panorama.dragging&&!host.privacy?.needed&&frozen===null?clubRect(layout):null);
     if(host.privacy?.needed&&screen!=='splash')host.privacy.exposed();
   }
+  let recommendationPreloaded=false;
   function update(presented=false) {
     t=advanceClock();
     advanceFxSample();
@@ -1201,14 +1274,22 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
     }
     if(screen==='splash'){
       getArt('scenes/home.webp');
-      if(t>=splashUntil)screen='home';
+      if(t>=splashUntil){
+        screen='home';
+        if(profile.cleared.length)host.publishRank(profile.cleared.length,totalStars(profile));
+      }
     }
+    openPendingCard();
     const active=screen==='home'&&!panel&&!host.privacy?.needed&&frozen===null;
     if(active!==homeActive){
       homeActive=active;homePerf.setActive(active);worldFx.reset();
       if(!active)panorama.cancel();
     }
     if(active){
+      if(!recommendationPreloaded&&host.recommend&&t>=splashUntil+1100){
+        recommendationPreloaded=true;
+        host.recommend.preload();
+      }
       if(presented)homePerf.sample(t);
       worldFx.step(t,prefs.reduce);
       panorama.step(t,prefs.reduce,homeShowcase);
@@ -1363,6 +1444,7 @@ function createGame(host,levels,voiceText={},voiceDurations={}) {
     host.frame(frame);
   }
   host.input(guardGame('game.input',input,false));
+  host.setupSharing?.(sharePayload,receiveCard);
   host.resize(guardGame('game.resize',()=>{fitCanvas();paint();}));
   host.hidden(guardGame('game.visibility',hidden=>{
     if(hidden){pressed=null;decorVisit=null;stopFxSample();panorama.cancel();homeGuide.suspend();host.gameClub?.(null);}

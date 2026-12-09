@@ -1,6 +1,6 @@
-import {releaseConfig} from './release-config.mjs';
+import {coachConfig} from './coach-config.mjs';
 
-export const busSkins=releaseConfig.coaches.designs;
+export const busSkins=coachConfig.designs;
 const skinsById=new Map(busSkins.map(design=>[design.id,design]));
 export function findSkin(id) { return skinsById.get(id); }
 

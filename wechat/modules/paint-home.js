@@ -196,6 +196,7 @@ function worldPanel(c,media,v) {
   wood(c,19,top+8,337,52,9);
   label(c,spec.name,34,top+27,19,warm,{bold:true,serif:true,max:257});
   label(c,'蓝图 '+profile.blueprints+' 张 · 已建 '+built.length+'/10',34,top+47,10.5,'#695335');
+  if(v.kind==='wechat')button(c,hitboxes,'晒车站',240,top+17,69,28,'worldPoster');
   button(c,hitboxes,'',320,top+19,24,24,'close',null,'cream','close');
   const first=top+73;
   const pitch=Math.min(44,(bottom-first-37)/11);
