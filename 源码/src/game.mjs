@@ -91,7 +91,8 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   }
   function nudge(text,ms=1700) {toastData={text,until:t+ms};}
   function sharePayload(){
-    let title=shareTitle(profile),query='from=station',art='scenes/home.webp';
+    const stop=screen==='game'&&level.id>0?level.id:Math.max(1,...profile.cleared);
+    let title=shareTitle(profile,stop),query='from=station&stop='+stop,art='scenes/home.webp';
     if(panel?.name==='memory'){
       const [stop,name]=memories[panel.index];
       title='寄你一张森林明信片：'+name;query='memory='+stop;
@@ -113,7 +114,12 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(screen==='game')nudge('已收到好友卡片，回车站后查看。');
   }
   function openPendingCard(){
-    if(!pendingCard||panel||homeShowcase||posterMode||host.privacy?.needed||frozen!==null||adBusy||interstitialBusy)return;
+    if(!pendingCard||homeShowcase||posterMode||host.privacy?.needed||frozen!==null||adBusy||interstitialBusy)return;
+    if(screen==='home'&&panel){
+      if(panel.name==='rank')host.ranks(false);
+      rankCanvas=null;panel=null;
+    }
+    if(panel)return;
     if(screen==='game'&&!dailyKey&&!practice&&state.status==='playing'&&!isAnimating()&&!preferRecoveredRun()){
       remember(true);
       if(!saves.localOK)return;
@@ -124,7 +130,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(card.type==='memory'){
       preloadPack('gallery',true);
       panel={name:'memory',index:card.index,received:true};
-    }else panel={name:'challengeInvite',card};
+    }else begin(levels[card.stop-1],{isPractice:true,chapterScene:false,target:card});
   }
   function preloadPack(name,again=false){
     const state=packStates[name];
@@ -832,7 +838,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     au.play('success');
     const display=()=>{
       panel={name:'win',reward:earned,blueprint,double:false,rating:starsFor(stats.uses),record,
-        comparison:challenge&&record?challengeResult(record,challenge):''};
+        comparison:challenge?.type==='pk'&&record?challengeResult(record,challenge):''};
       if(host.recommend?.canGuide&&firstClear&&earned>0&&level.id>=5&&
         ([5,15,100,150,200].includes(level.id)||[3,5].includes(profile.streak)))
         panel.recommend=saves.act({kind:'recommendPrompt',at:Date.now()}).ok;
@@ -1105,11 +1111,6 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         break;
       }
       case 'rank':openRank();break;
-      case 'challengeStart':{
-        const target=panel?.card;
-        if(target)begin(levels[target.stop-1],{isPractice:true,chapterScene:false,target});
-        break;
-      }
       case 'share':{
         const payload=sharePayload();
         if(!host.share(payload.title,payload))nudge('当前环境暂时无法分享。');
@@ -1169,7 +1170,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       homePackState:packStates.worlds,linePackState:packStates.line23,
       voicePackState:packStates['voice-ext'],coffee:coffeeState(profile.energy,Date.now()),
       timer:runTimer?{...runTimer}:null,boardPauseAt,
-      challengeText:challenge?recordText(challenge):'',
+      challengeText:challenge?.type==='pk'?'好友纪录：'+recordText(challenge):challenge?'好友分享 · 独立试玩':'',
       notice:notice?.until>t?notice.text:'',chainNotice:notice?.style==='chain'?clamp((notice.until-t)/320):0,
       caption:caption?.until>t?caption.text:'',lastBay:ready.length===1?ready[0]:-1,
       waiting:Math.max(0,(t-lastAction)/1000),toast:toastData?.until>t?toastData.text:''

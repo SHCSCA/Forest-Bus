@@ -101,8 +101,8 @@ await turn();assert.ok(packs.includes('gallery'));
 assert.ok(!visit.game.view().profile.memories.includes(200));
 visit.tap('play');assert.deepEqual(structuredClone(visit.game.view().state),before);
 const target={pk:'1',stop:'2',stars:'3',uses:'0',sec:'666'};
-reenter({query:target});visit.tick();assert.equal(visit.game.view().panel.name,'challengeInvite');
-visit.tap('challengeStart');assert.equal(visit.game.view().practice,true);
+reenter({query:target});visit.tick();
+assert.equal(visit.game.view().level.id,2);assert.equal(visit.game.view().practice,true);
 for(const id of cases[1].route){visit.tap('car',id);visit.tick(5000);}
 visit.tick(1500);
 assert.equal(visit.game.view().panel.comparison,'打破了好友纪录');
@@ -111,6 +111,22 @@ assert.deepEqual(visit.game.view().profile.cleared,[1]);
 visit.tap('share');assert.match(cards.at(-1).query,/^pk=1&stop=2&stars=3&uses=0&sec=\d+$/);
 assert.equal(friendMenu().query,cards.at(-1).query);
 visit.tap('home');visit.tap('play');assert.deepEqual(structuredClone(visit.game.view().state),before);
+// The ordinary share shown on the home and rank screens must route just like the title promises.
+const clear125=Array.from({length:125},(_,i)=>i+1);
+let homeMenu,rankCard;
+const sender=launch(new Map([['forest-bus-v3.progress',{next:126,cleared:clear125}]]),{},{
+  onShareAppMessage:fn=>{homeMenu=fn;},shareAppMessage:value=>{rankCard=value;}
+});
+assert.equal(homeMenu().query,'from=station&stop=125');
+sender.tap('rank');sender.tap('share');
+assert.match(rankCard.title,/第 125 站/);
+const sharedStationQuery=Object.fromEntries(new URLSearchParams(rankCard.query));
+const newcomer=launch(new Map(),{},{getLaunchOptionsSync:()=>({query:sharedStationQuery})});
+assert.equal(newcomer.game.view().screen,'game');
+assert.equal(newcomer.game.view().level.id,125);
+assert.equal(newcomer.game.view().practice,true);
+assert.equal(newcomer.game.view().profile.next,1);
+assert.equal(newcomer.game.view().profile.cleared.length,0);
 let posterUi,albumWrites=0;
 const photoCanvas=createCanvas(375,806);
 photoCanvas.toTempFilePath=opts=>opts.success({tempFilePath:'wxfile://tmp/station.png'});
@@ -122,7 +138,7 @@ const posterGame=launch(new Map(),{},{
 posterGame.tap('worldPanel');posterGame.tap('worldPoster');await turn();
 assert.equal(posterUi.path,'wxfile://tmp/station.png');assert.equal(albumWrites,0);
 assert.equal(posterGame.game.view().panel.name,'world');assert.equal(posterGame.game.view().posterMode,false);
-for(const query of [{memory:'199'},{...target,stop:'201'},{...target,sec:'NaN'}]){
+for(const query of [{from:'station'},{from:'station',stop:'201'},{memory:'199'},{...target,stop:'201'},{...target,sec:'NaN'}]){
   assert.equal(launch(new Map(),{},{getLaunchOptionsSync:()=>({query})}).game.view().panel,null);
 }
 const second=launch(disk);

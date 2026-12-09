@@ -51,6 +51,6 @@ export function paintRankPanel(c,v,pageTop,pageFooter,button,media) {
   }
   const footer=pageFooter(c,v.stage),denied=v.panel.mode==='denied';
   if(denied)button(c,v.hitboxes,'开启好友榜',19,footer,151,43,'rankSettings');
-  button(c,v.hitboxes,'分享车站',denied?181:82.5,footer,denied?175:210,43,'share',null,'main');
+  button(c,v.hitboxes,'分享关卡',denied?181:82.5,footer,denied?175:210,43,'share',null,'main');
 }
 

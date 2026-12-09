@@ -3,7 +3,7 @@ import {animalAudio} from './animal-audio-config.mjs';
 import {rankConfig} from './rank-config.mjs';
 
 export const releaseConfig = Object.freeze({
-  version: '3.4.14',
+  version: '3.4.15',
   animalAudio,
   mechanicCards,
   chapterBpms: Object.freeze([104,112,108,102,94]),

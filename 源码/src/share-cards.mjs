@@ -10,10 +10,13 @@ export function readShareCard(query,memories,levels){
     const index=memories.findIndex(([id])=>id===numberField(query.memory,levels.length));
     return index<0?null:{type:'memory',index};
   }
+  const stop=numberField(query.stop,levels.length);
+  if(!stop||levels[stop-1]?.id!==stop)return null;
+  if(query.from==='station'&&query.pk===undefined)return {type:'station',stop};
   if(query.pk!=='1')return null;
-  const stop=numberField(query.stop,levels.length),stars=numberField(query.stars,3);
+  const stars=numberField(query.stars,3);
   const uses=numberField(query.uses,999999),sec=numberField(query.sec,999999);
-  if(!stop||!stars||uses===null||sec===null||levels[stop-1]?.id!==stop)return null;
+  if(!stars||uses===null||sec===null)return null;
   return {type:'pk',stop,stars,uses,sec};
 }
 

@@ -65,7 +65,7 @@ function gameBoard(c,media,view) {
   label(c,(level.id===0?'每日班次':String(level.id).padStart(2,'0')+' 站')+' · '+level.title,23,stage.headerY+17,13.8,warm,{bold:true,max:headerTextW});
   const count=visual.queues.reduce((n,l)=>n+l.length,0);
   const category=level.id>0&&level.id<=5?'训练 '+level.id+'/5':level.id>=151?'雨季萤火线':level.id>=101?'樱花温泉线':practice?'自由试玩':titles[level.type];
-  label(c,view.challengeText?'好友纪录：'+view.challengeText:chapter.clock+'   '+category+'   '+count+' 位候车',23,stage.headerY+34,10.1,'#735434',{max:headerTextW});
+  label(c,view.challengeText||chapter.clock+'   '+category+'   '+count+' 位候车',23,stage.headerY+34,10.1,'#735434',{max:headerTextW});
   const controls=stage.controlsY;
   if(timerVisible)drawTimer(c,view,headW);
   if((scene||hasWorn(view.profile.skins.equippedByColor))&&view.linePackState==='failed')
@@ -296,7 +296,7 @@ function render(context,v,media) {
   if(panel){
     // 弹窗显示期间拦截底层点击。
     v.hitboxes=hitList(v);
-    const cardPanel=['settings','mechanic','story','memory','challengeInvite','win','lost','ad','tip','restart','decorPreview','skinPreview','coffee','timeout','dialect'].includes(panel.name);
+    const cardPanel=['settings','mechanic','story','memory','win','lost','ad','tip','restart','decorPreview','skinPreview','coffee','timeout','dialect'].includes(panel.name);
     const center=v.stage.h/2;
     const timeoutRescue=panel.name==='timeout'&&v.canReward&&v.timer.extensions<2;
     const showImmediately=v.reduce||panel.name==='timeout'&&!timeoutRescue;
@@ -334,11 +334,6 @@ function render(context,v,media) {
     else if(panel.name==='mechanic')drawMechanic(c,v);
     else if(panel.name==='story')story(c,media,v);
     else if(panel.name==='rank')paintRankPanel(c,v,pageTop,pageFooter,button,media);
-    else if(panel.name==='challengeInvite'){
-      const target=panel.card;
-      card(c,v,'好友邀你试试第 '+target.stop+' 站','好友纪录：'+target.stars+' 星 · '+target.uses+' 道具 · '+target.sec+' 秒。\n这次试玩单独计分，你的主线可以随时继续。',
-        [{label:'开始同关挑战',action:'challengeStart'},{label:'留在车站',action:'close'}]);
-    }
     else if(panel.name==='memory'){
       const [n,name,,,,,quote]=memories[panel.index];
       const back=panel.received?{label:v.profile.cleared.length?'继续我的旅程':'去坐第一班车',action:'play'}:{label:'返回手账',action:'diary'};
