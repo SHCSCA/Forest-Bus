@@ -1,6 +1,6 @@
 // 从当前周还没盖过章的题或旧站中选一班，重温不替换进行中的主线。
 export function weeklyTrip(p,week){
-  if(week.done)return {label:'查看荣誉车衣',action:'growthTab',value:3};
+  if(week.done)return {label:'查看荣誉特效',action:'growthTab',value:3};
   // 同主题每四周再来时，换一批旧站和旧题。仍优先选择从没答对过的题。
   const cycle=Math.max(0,Math.floor((Date.parse(week.start+'T00:00:00Z')-Date.UTC(2026,11,14))/(28*86400000)));
   const rotate=list=>{
@@ -18,5 +18,5 @@ export function weeklyTrip(p,week){
 }
 
 export function weekNote(w){
-  return w.done?'周章已收好 · 去成长簿看荣誉车衣':w.name+'  '+w.value+' / '+w.target;
+  return w.done?'周章已收好 · 去成长簿看荣誉特效':w.name+'  '+w.value+' / '+w.target;
 }

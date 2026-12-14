@@ -1,4 +1,15 @@
-# 森林巴士站 3.9.1 源码
+# 森林巴士站 3.9.2 源码
+
+## 3.9.2 验收
+
+- 典藏详情页可选择各档荣誉和联名，免费试驾使用临时搭配。运行 `node production/collector-combo-check.mjs` 和 `node production/trail-preview-check.mjs`，检查五色典藏的主拖尾、三件叠加、多人同时上车、普通和顺风绿波的离站耗时、泊位复用和试驾不落盘。真机上重点看多车同时离站的帧率、方向可读性和减少动态开关。
+
+- 每色按 3 款常规车和 1 款伙伴车展示。伙伴领取、穿戴继续读写同一份好感记录，水豚的收集目标仍为 15 件常规车皮。运行 `node production/partner-shop-check.mjs`、`node production/friend-art-check.mjs`。
+- 荣誉特效在 1、4、12 枚周章时解锁，沿用已有档位和开关。运行 `node production/honor-visibility-check.mjs`，核对周主题和停车时无荣誉贴片、满载离站播放、减少动态时隐藏。
+
+- 车皮沿用原编号与穿戴槽。检查 `production/coach-size-check.mjs`、`production/coach-motion-check.mjs` 和 `production/crest-tail-check.mjs`。在「减少动态」开关的两种状态下观察联名尾迹。
+- 保留已有音频开关和总音量。背景音乐与车站报站的独立音量默认为 80% 和 60%。用 `node production/audio-check.mjs`、`node production/music-scenes-check.mjs` 检查调节、切换和重启。真机上还要听低音量开局、连发和结算。
+- 从「挑战 → 一步解谜」以及好友同题卡进入，答对任意一题可在北京时间当天自选一份补给。发出、取消、打开分享卡均不触发发奖。使用 `node production/hand-invite-check.mjs` 和 `node production/hand-gift-check.mjs` 检查同题、跨日、保存和防重领。真机上检查微信好友对话中的卡片和接收方题号。
 
 ## 3.9.1 本地体验检查
 

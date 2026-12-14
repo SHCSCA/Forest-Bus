@@ -1,7 +1,7 @@
 export const animalAudio = Object.freeze({
   variants: ['', '-ask', '-soft'],
-  callGain: 0.60,
-  stationGain: 0.70,
+  callGain: 0.31,
+  stationGain: 0.55,
   captionFloorMs: 2400,
   captionLeadMs: 650,
   captionPerCharMs: 165,

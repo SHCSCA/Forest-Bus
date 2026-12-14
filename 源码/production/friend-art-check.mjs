@@ -57,7 +57,7 @@ function render(load,car,size,opts,offset=0){
   bus(c,load,car,offset,0,size.w,size.h,opts);
   assert.equal(body.img,load(!opts.friend&&opts.equipped&&!String(opts.equipped).startsWith('trail-')?story(car):source(car)));
   assert.equal(body.w<0,car.dir==='left');
-  assert.equal(joint,opts.equipped?.all==='crown'?1:0);
+  assert.equal(joint,0,'联名不再遮挡伙伴专属车');
   if(!opts.plain&&opts.load===undefined)assert.deepEqual(digits,[String(car.cap)]);
   return {body,data:Buffer.from(c.getImageData(0,0,N,N).data.buffer),heads,opening,windows};
 }
@@ -120,11 +120,12 @@ function plate(ref,actual,car,size,tag){
   }
 }
 // The five partners have different eyes. Check both pupils at the densest
-// grid with the plate, joint crest, top streak crown and honour trim on.
-const side=[[160,118,128.5,60.5,37,39],[175,96,103,69,42,35],[273,165,225,61,68,62]];
+// grid with the plate, joint trail, top streak crown and honour trim on.
+// 头像移至车腰中心，逐车型从新位置核对瞳孔和眨眼，不能再遮住上层车窗。
+const side=[[160,118,79,88,27,25],[175,96,88,70,29,26],[273,165,138,136,33,30]];
 function eyes({color,cap,dir},base,styled,closed,tag){
-  const [w,h,x,y,fw,fh]=dir==='up'?[1,1,.5,.755,.52,.239]:
-    dir==='down'?[1,1,.5,.676,.57,.29]:side[cap/2-1];
+  const [w,h,x,y,fw,fh]=dir==='up'?[1,1,.5,.766,.42,.19]:
+    dir==='down'?[1,1,.5,.695,.46,.22]:side[cap/2-1];
   const ox=fw*.5*(color==='green'?.5:color==='purple'?.41:.42);
   const oy=fh*.49*(color==='yellow'?.195:color==='purple'?.11:.085);
   const box=base.body;

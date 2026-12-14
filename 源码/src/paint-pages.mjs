@@ -14,6 +14,7 @@ import {ticket} from './paint-yard.mjs';
 import {paradeArt,jointArt} from './coach-parade.mjs';
 import {bookHeader,bookButton,ink,inkSoft,leaf} from './book-ui.mjs';
 import {supplyIcon} from './supply-art.mjs';
+import {homeHearts,partnerCarNames} from './growth-model.mjs';
 
 export function pageTop(c,media,view,name,caption) {
   const {hitboxes,stage}=view;
@@ -141,21 +142,23 @@ function shopSkins(c,media,v,listY) {
     if(skinStatus(profile,'trail-'+key).choice)oval(c,x+58,listY+5,4,4,'#edb140');
     hitboxes.push({x,y:listY,w:64,h:40,action:'skinColor',value:key});
   }
-  const designs=['trail','dessert','night','badge'].map(series=>busSkins.find(s=>s.series===series&&(!s.color||s.color===color)));
+  const designs=['trail','dessert','night'].map(series=>busSkins.find(s=>s.series===series&&s.color===color));
+  const {partners}=homeHearts(profile),index=colors.indexOf(color),partner=partners[index];
   const first=color==='green'?11:color==='purple'?61:1;
   let next;
   for(let n=Math.max(profile.next,first);n<=v.levels.length;n++){
     const l=v.levels[n-1];
     if(l.vehicles.some(c=>c.color===color)||l.garages.some(g=>g.stock.some(c=>c.color===color))){next=l;break;}
   }
-  const count=designs.filter(s=>s.color&&profile.skins.unlocked.includes(s.id)).length;
-  label(c,skin[color].route+' · 已收集 '+count+'/3',21,listY+60,12,forest,{bold:true});
-  label(c,'第 '+first+' 站首发'+(next?' · 下次出场 '+next.id+' 站':''),354,listY+60,11,hint,{align:'right'});
+  const count=designs.filter(s=>profile.skins.unlocked.includes(s.id)).length+Number(partner.skinOwned);
+  label(c,skin[color].route+' · 已收集 '+count+'/4',21,listY+60,12,forest,{bold:true});
+  if(v.linePackState==='failed')bookButton(c,v,'重试车皮素材',236,listY+42,120,31,'linePackRetry',null,'minor');
+  else label(c,v.linePackState==='loading'?'下载车皮中…':'第 '+first+' 站首发'+(next?' · 下次出场 '+next.id+' 站':''),354,listY+60,11,hint,{align:'right'});
   const pitch=Math.min(134,(stage.dock-listY-77)/4);
   designs.forEach((design,i)=>{
     const y=listY+77+i*pitch,mid=y+(pitch-7)/2;
     const friend=v.friends?.[design.color],control=skinControl(profile,design.id,friend);
-    const tint=['#447255','#416188','#705080','#916632'][i];
+    const tint=['#447255','#416188','#705080'][i];
     const special=i===2;
     rect(c,19,y+1.5,337,pitch-7,15,'#ae92601a');
     rect(c,19,y,337,pitch-7,15,'#fffefa');
@@ -163,19 +166,35 @@ function shopSkins(c,media,v,listY) {
     hitboxes.push({x:20,y,w:336,h:pitch-7,action:'previewSkin',value:design.id});
     const shift=Math.min(21,(pitch-7)*.274);
     label(c,design.name,125,mid-shift,14.5,ink,{bold:true,max:138});
-    label(c,design.rarity+' · '+(special?design.motif:['林间邮班','奶油甜品屋','','五色叠穿'][i]),125,mid,11.3,tint,{bold:true,max:135});
+    label(c,design.rarity+' · '+(special?design.motif:design.collection),125,mid,11.3,tint,{bold:true,max:135});
     label(c,skinRequirement(profile,design,friend),125,mid+shift,11,inkSoft,{max:218});
     bookButton(c,v,control.action?control.label:'查看',269,mid-26,77,34,control.action||'previewSkin',design.id,control.kind==='main'||control.kind==='hot'?'main':'minor');
   });
-  const y=stage.dock+11;
-  if(v.linePackState==='failed'){
-    bookButton(c,v,'重试车皮素材',76,y,223,34,'linePackRetry');
-  }else{
-    const count=busSkins.filter(s=>s.color&&profile.skins.unlocked.includes(s.id)).length;
-    label(c,v.kind==='wechat'&&v.linePackState==='loading'?'下载车皮中…':'五色收集 '+count+'/15',19,y+15,11.6,forest,{bold:true});
-    bookButton(c,v,v.friends?.[color]?'伙伴车已穿戴':'伙伴专属车',122,y-2,120,36,'friendCar',colors.indexOf(color),v.friends?.[color]?'main':'minor');
-    bookButton(c,v,'荣誉车衣',249,y-2,107,36,'growth',3,'minor');
-  }
+  // 伙伴专属车在本色第四行展示，领取、穿戴和恢复仍由原好感档管理。
+  const row=listY+77+3*pitch,height=pitch-7,mid=row+height/2,shift=Math.min(21,height*.274);
+  const {level,max,skinOwned,skinOn}=partner,ready=!skinOwned&&level===max;
+  rect(c,19,row+1.5,337,height,15,'#ae92601a');
+  rect(c,19,row,337,height,15,'#fffefa');
+  const tint=['#ffe6dc','#e0eef9','#fff1cb','#e4f2de','#efe7fa'][index];
+  rect(c,26,row+7,88,height-14,9,tint);
+  bus(c,media,{color,cap:4,dir:'right'},70,mid,82,Math.min(56,height-20),{plain:true,friend:true,shineAt:v.reduce?undefined:v.t});
+  label(c,partnerCarNames[index],125,mid-shift,14.5,ink,{bold:true,max:138});
+  label(c,'伙伴专属 · '+partner.name,125,mid,11.3,'#985e47',{bold:true,max:135});
+  label(c,skinOn?'已穿戴':skinOwned?'已拥有':ready?'好感已满 · 可领取':'好感 '+level+'/'+max+' 心 · 满心解锁',125,mid+shift,11,inkSoft,{max:139});
+  hitboxes.push({x:20,y:row,w:336,h:height,action:'friendCar',value:index});
+  bookButton(c,v,skinOn?'卸下':skinOwned?'穿戴':ready?'领取':'预览',269,mid-26,77,34,
+    skinOwned?'friendWear':ready?'heartClaim':'friendCar',skinOwned||ready?color:index,skinOn||ready?'main':'minor');
+
+  // 叠加效果独立于四款车身。水豚任务仍只计算 15 款常规车皮。
+  const y=stage.dock+8,regular=busSkins.filter(s=>s.color&&profile.skins.unlocked.includes(s.id)).length;
+  label(c,'常规 '+regular+'/15',20,y+10,11.7,forest,{bold:true});
+  label(c,'伙伴 '+partners.filter(p=>p.skinOwned).length+'/5',20,y+29,11.7,forest,{bold:true});
+  const joint=skinControl(profile,'crown');
+  jointArt(c,media,94,y,51,40,v.reduce?undefined:v.t);
+  label(c,'双站联名',152,y+20,12,ink,{bold:true});
+  hitboxes.push({x:90,y:y-2,w:120,h:44,action:'previewSkin',value:'crown'});
+  bookButton(c,v,joint.action?joint.label:'查看',211,y+2,53,36,joint.action||'previewSkin','crown',joint.kind==='main'?'main':'minor');
+  bookButton(c,v,'荣誉特效',273,y+2,83,36,'growth',3,'minor');
 }
 
 export function drawDecorThumbnail(c,media,id,x,y,w,h) {

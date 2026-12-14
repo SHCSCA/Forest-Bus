@@ -46,7 +46,7 @@ for(const key of keys){
 const banks={WebP:k=>media.get(k),PNG:k=>wx.get(k)??media.get(k)};
 const stats={bodies:0,logical:0,raster:0,plates:0,compact:0,crowns:0,animated:0,eyes:0,clearance:Infinity,blinks:0,bays:0,trips:0,passengers:0};
 const joint={plates:0,compact:0,crowns:0,eyes:0,clearance:Infinity,blinks:0,
-  minPixels:Infinity,minLeaf:Infinity,minPetals:Infinity};
+  stationary:0};
 const pixels=256,center=pixels/2,ctx=createCanvas(pixels,pixels).getContext('2d');
 const draw=ctx.drawImage.bind(ctx),cache=new WeakMap();
 let body,seats,opening,labels,crestArt,crestX;
@@ -108,7 +108,7 @@ function render(load,car,size,options,x=0){
   const dir=options.rot??car.dir;
   const id=typeof options.equipped==='string'?options.equipped:options.equipped?.[car.color];
   const key=id?vehicleArtwork(findSkin(id),car.cap,dir):original(car.color,car.cap,dir);
-  assert.equal(Number.isFinite(crestX),options.equipped?.all==='crown',key+' unexpected or missing crest artwork');
+  assert.equal(Number.isFinite(crestX),false,key+' unexpected crest artwork');
   if(!options.plain&&!options.exclusive&&options.load===undefined)
     assert.deepEqual(labels,[String(car.cap)],key+' wrong seat count');
   assert.equal(body?.img,load(key),'Incorrect or missing body asset '+key);
@@ -226,26 +226,10 @@ function checkEyes({color,cap,dir},painted,styled,staticData,blink,tag,count=sta
   }
 }
 
-// Confirm the crest actually rendered. Merely comparing an unchanged
-// direction sign cannot detect a dropped "all" slot.
-function checkCrest(before,{data:after,crestX},tag){
-  let changed=0,left=0,right=0,petals=0;
-  for(let i=0;i<before.length;i+=4){
-    if(before[i+3]!==after[i+3])assert.fail(tag+' joint badge altered silhouette at '+i);
-    if(Math.max(Math.abs(before[i]-after[i]),Math.abs(before[i+1]-after[i+1]),Math.abs(before[i+2]-after[i+2]))<30)continue;
-    changed++;
-    // The illustrated badge has olive leaves and pink flowers. Compare
-    // changed pixels only, accounting for WebP and palette PNG shading.
-    const r=after[i],g=after[i+1],b=after[i+2];
-    if(g>r-6&&g>b+25&&g>80){
-      if((i>>2)%pixels+.5<crestX)left++;else right++;
-    }
-    if(r>g+26&&b>g+1&&r>=155)petals++;
-  }
-  assert.ok(changed>=80&&left>=5&&right>=5&&petals>=12,tag+' missing badge '+[changed,left,right,petals]);
-  joint.minPixels=Math.min(joint.minPixels,changed);
-  joint.minLeaf=Math.min(joint.minLeaf,left,right);
-  joint.minPetals=Math.min(joint.minPetals,petals);
+// 安装双站联名后，车身和表情不变，只有行驶路径增加花叶。
+function checkCrest(before,{data:after},tag){
+  assert.ok(before.equals(after),tag+' 联名改变了车身');
+  joint.stationary++;
 }
 
 const times=[undefined,0,370,1040,1260,2650,4160];
@@ -386,4 +370,5 @@ for(const [format,load] of Object.entries(banks))for(const color of colors){
 assert.deepEqual([stats.plates,stats.compact,stats.crowns,stats.bays,stats.trips,stats.passengers],[2016,672,384,360,24,96]);
 assert.deepEqual([stats.bodies,stats.animated,stats.eyes,stats.blinks],[2688,288,3024,432]);
 assert.deepEqual([joint.plates,joint.compact,joint.crowns,joint.eyes,joint.blinks],[2016,672,384,3024,432]);
+assert.equal(joint.stationary,2016);
 console.log('story',JSON.stringify({...stats,joint}));

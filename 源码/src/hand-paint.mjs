@@ -5,9 +5,11 @@ import {bookHeader,bookButton,ink,inkSoft,leaf,hairline} from './book-ui.mjs';
 import {bus,actor} from './paint-sprites.mjs';
 import {dayKey} from './game-date.mjs';
 import {emblem} from './challenge-icons.mjs';
+import {icon} from './home-hud.mjs';
+import {supplyIcon} from './supply-art.mjs';
 import {honorPin} from './honor.mjs';
 import {growthView} from './growth-model.mjs';
-import {button,label,line,wood,rect,oval,skin,hint,warm,forest,arrow,pressScale} from './paint-kit.mjs';
+import {button,label,line,wood,rect,oval,skin,hint,warm,forest,arrow,pressScale,cover} from './paint-kit.mjs';
 
 const center={align:'center',bold:true};
 const colorName={red:'红',yellow:'黄',blue:'蓝',green:'绿',purple:'紫'};
@@ -42,8 +44,8 @@ export function challengeHub(c,media,v){
   const needed=prize&&(intro||prize.advanced)-profile.oneHand.filter(id=>intro?id<=68:id>68).length;
   const rows=[
     ['daily',null,'每日加急',dailyContinue(v.dailyResume)||'3 分钟内送走全部乘客',done?'今日车票已领取':'今日首通至少领 20 张车票','#ffdfb5','#9c5129'],
-    ['handBook',prize&&!intro?69:1,'一步解谜','选对下一辆车，不耗体力',prize?'再答对 '+needed+' 道'+(intro?'入门':'进阶')+'题领典藏车皮':'已集齐五款典藏车皮','#f9ded5','#a04d3e'],
-    ['growth',1,'周主题',week.name+'  '+week.value+' / '+week.target,week.done?'本周已集章，查看荣誉车衣':'集周章，解锁荣誉车衣','#d8ecdc',leaf]
+    ['handBook',prize&&!intro?69:1,'一步解谜',profile.giftDay>=dayKey()?'选对下一辆车，不耗体力':'答对领每日补给，不耗体力',prize?'再答对 '+needed+' 道'+(intro?'入门':'进阶')+'题领典藏车皮':'已集齐五款典藏车皮','#f9ded5','#a04d3e'],
+    ['growth',1,'周主题',week.name+'  '+week.value+' / '+week.target,week.done?'本周已集章，查看荣誉特效':'集周章，解锁发车特效','#d8ecdc',leaf]
   ];
   const room=stage.dock+40-top,dy=Math.min(192,room/3.18),height=dy-16;
   rows.forEach(([action,value,title,desc,reward,tint,color],i)=>{
@@ -102,7 +104,7 @@ export function handBook(c,media,v){
   const day=Math.floor((Date.now()+28800000)/86400000),daily=start+day%count;
   const y=top+13,room=stage.dock-y,brief=Math.min(151,room*.32);
   label(c,advanced?'两辆同色车，选几座才不会堵？':'只剩一个空位，该派哪辆车？',187.5,y+13,17,ink,{...center,serif:true});
-  label(c,advanced?'看后续队伍，选能让全部乘客上车的那辆。':'看队首颜色，二选一让三辆车都坐满。',187.5,y+38,12,inkSoft,{align:'center'});
+  label(c,profile.giftDay>=dayKey()?'今日补给已领取，明天再来吧':'每天答对一题，咖啡、撤回券、泊位券任选一份',187.5,y+38,12,inkSoft,{align:'center',max:318});
   const track=advanced?'advanced':'intro';
   const pool=busSkins.filter(d=>d[track]).sort((a,b)=>a[track]-b[track]);
   const prize=pool.find(d=>!profile.skins.unlocked.includes(d.id)),show=prize||pool[0];
@@ -141,7 +143,7 @@ export function handControls(c,v){
   const {hand,stage,hitboxes:h}=v,y=stage.controlsY;
   const trial=hand.design;
   button(c,h,trial?'返回试穿':'题库',15,y,85,30,trial?'endDrive':'handBook',null,'cream','back');
-  if(!trial&&v.kind==='wechat')button(c,h,'分享同题',107,y,83,30,'share');
+  if(!trial&&v.kind==='wechat')button(c,h,'邀好友同题',107,y,93,30,'share');
   button(c,h,'',265,y,39,30,'settings',null,'cream','sound');
   button(c,h,'回车站',309,y,53,30,'home');
 }
@@ -156,7 +158,7 @@ export function handBoard(c,v){
   const prompt=trial?'试驾不扣车票，也不会自动穿戴':hand.step?'通关演示 · '+hand.step+' / '+hand.follow.length:
     hand.advanced?'只用三个泊位，先派哪辆才能通关？':'只剩一个泊位，哪辆能让三车满载？';
   rect(c,17,stage.cueY,341,25,7,'#fff7e5f5','#86664c');
-  label(c,prompt,187.5,stage.cueY+13,12,warm,center);
+  label(c,(hand.fromFriend&&!hand.step?'好友同题 · ':'')+prompt,187.5,stage.cueY+13,12,warm,{...center,max:320});
   rect(c,0,stage.dock,375,stage.h-stage.dock,0,'#e9d2a8','#8c704f');
   if(hand.outcome&&!follow){
     if(!v.panel)label(c,'正在调度…',187.5,stage.dock+27,14,forest,center);
@@ -191,13 +193,59 @@ export function handBoard(c,v){
   });
 }
 
+// 邀请卡只使用出题时的两个选项，不带答案、玩家身份或个人进度。
+export function handInvitation(c,media,hand){
+  const cars=hand.choices.map(id=>vehicle(hand.level,id));
+  if(cars.some(car=>!media('vehicles/'+car.cap+'-'+(car.dir==='left'?'right':car.dir)+'-'+car.color+'.webp')))return false;
+  const bg=media('scenes/morning.webp')||media('scenes/home.webp');
+  if(!cover(c,bg,0,0,400,320))return false;
+  const mist=c.createLinearGradient(0,0,0,320);
+  mist.addColorStop(0,'#fff9e8f5');mist.addColorStop(.41,'#fff7dd55');mist.addColorStop(1,'#67413088');
+  c.fillStyle=mist;c.fillRect(0,0,400,320);
+  label(c,'森林巴士站   ·   好友同题',200,28,16,forest,center);
+  label(c,hand.advanced?'两辆同色车，先派几座？':'只剩一个泊位，先派哪辆？',200,68,28,warm,{...center,max:367});
+  cars.forEach((car,i)=>{
+    const cx=106+i*188,color=tags[i];
+    rect(c,cx-86,137,172,160,20,'#44271055');
+    rect(c,cx-86,133,172,160,20,'#fffaf0','#e5c597',2);
+    oval(c,cx,135,23,23,color);label(c,i?'B':'A',cx,136,26,'white',center);
+    bus(c,media,car,cx,206,146,84,{plain:true});
+    label(c,carName(car),cx-13,268,20,color,center);
+    arrow(c,cx+46,268,car.dir,12,color);
+  });
+  return true;
+}
+
+export function handGiftCard(c,v){
+  const h=v.hitboxes,y=(v.stage.h-350)/2;
+  wood(c,21,y,333,350,14);
+  button(c,h,'',307,y+14,30,29,'close',null,'cream','close');
+  label(c,'今日解谜补给',43,y+35,21,forest,{bold:true,serif:true});
+  label(c,'答对啦！以下任选一份，每天可领一次。',43,y+67,12,hint);
+  const items=[
+    ['coffee','咖啡 ×1','体力 '+v.coffee.count+' / 5',v.coffee.count>=5],
+    ['undo','撤回券 ×1','撤回上一步调度',v.profile.supplies.undo>=10000],
+    ['bay','扩展泊位券 ×1','使用后本关多一个泊位',v.profile.supplies.bay>=10000]
+  ];
+  items.forEach(([key,title,desc,full],i)=>{
+    const cy=y+124+i*78;
+    rect(c,38,cy-34,299,68,13,'#fff9ec','#dac195');
+    if(key==='coffee')icon(c,key,70,cy+2,25);
+    else supplyIcon(c,key,70,cy,44);
+    label(c,title,103,cy-10,14,warm,{bold:true});
+    label(c,desc,103,cy+12,11,hint,{max:141});
+    button(c,h,full?'已满':'领取',254,cy-17,70,34,full?null:'takeGift',key,full?'silent':'main');
+  });
+}
+
 export function handResultCard(c,v){
   const {hand,hitboxes:h,profile}=v;
   const {correct,boarded,departed,reason}=hand.outcome;
   const {name,start,count}=route(hand.advanced);
   const unlocked=findSkin(hand.unlocks?.[0]),trial=hand.design;
   const complete=hand.step>0;
-  const height=trial?235:374,y=(v.stage.h-height)/2;
+  const gift=!trial&&correct&&hand.solvedOn===dayKey()&&!(profile.giftDay>=hand.solvedOn);
+  const height=trial?235:gift?419:374,y=(v.stage.h-height)/2;
   wood(c,21,y,333,height,14);
   button(c,h,'',307,y+14,30,29,'close',null,'cream','close');
   label(c,trial?'试驾完成':complete?'全站已送达':correct?'这一步选对了！':'再想一想',43,y+36,22,correct?forest:'#91452e',{bold:true,serif:true});
@@ -222,10 +270,12 @@ export function handResultCard(c,v){
     label(c,n+' / '+count,326,y+196,12,forest,{align:'right',bold:true});
   }
   const advance=next||(hand.advanced?1:69);
-  button(c,h,correct?(next?'下一题':hand.advanced?'挑战入门题':'挑战同色进阶'):'原题再试',41,y+225,293,37,'handStart',correct?advance:hand.id,'main');
+  if(gift)button(c,h,'领取今日补给 · 三选一',41,y+223,293,36,'handGift',null,'hot');
+  const controls=y+(gift?45:0);
+  button(c,h,correct?(next?'下一题':hand.advanced?'挑战入门题':'挑战同色进阶'):'原题再试',41,controls+225,293,37,'handStart',correct?advance:hand.id,'main');
   const demo=correct&&!complete&&hand.follow.length;
-  button(c,h,demo?'看后续走法':'返回题库',41,y+272,142,34,demo?'handStep':'handBook');
-  button(c,h,v.kind==='wechat'?'分享同题':'回车站',192,y+272,142,34,v.kind==='wechat'?'share':'home');
-  if(hand.weekNote)button(c,h,'查看本周进度',192,y+315,142,35,'growth',1);
-  button(c,h,v.savedRun||profile.cleared.length?'继续我的旅程':'开我的第 1 站',41,y+315,hand.weekNote?142:293,35,'play');
+  button(c,h,demo?'看后续走法':'返回题库',41,controls+272,142,34,demo?'handStep':'handBook');
+  button(c,h,v.kind==='wechat'?(correct?'邀好友试这题':'请好友帮我选'):'回车站',192,controls+272,142,34,v.kind==='wechat'?'share':'home');
+  if(hand.weekNote)button(c,h,'查看本周进度',192,controls+315,142,35,'growth',1);
+  button(c,h,v.savedRun||profile.cleared.length?'继续我的旅程':'开我的第 1 站',41,controls+315,hand.weekNote?142:293,35,'play');
 }

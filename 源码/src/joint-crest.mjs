@@ -1,59 +1,47 @@
-import {line,oval} from './paint-kit.mjs';
-
-// 森光的双叶与樱川的五瓣花在金色环扣上合成一枚车徽。
-export function jointCrest(c,media,x,y,r,time){
-  const t=(time??0)*.001,large=r>8;
-  const shimmer=.5+.5*Math.sin(t*4);
-  const artwork=media('vehicles/story/joint.webp');
-  if(artwork?.width){
-    const w=r*4.12,h=w*artwork.height/artwork.width;
-    c.drawImage(artwork,x-w*.5,y-h*.46,w,h);
-    if(time===undefined)return;
-    const q=r*(large?.14:.18)*(.28+shimmer);
-    c.save();c.globalAlpha*=.22+.78*shimmer;
-    if(large){
-      const u=x+r*(.68+.06*Math.sin(3*t)),v=y-r*.59;
-      c.beginPath();c.moveTo(u,v-q*1.6);
-      c.quadraticCurveTo(u+q*.14,v-q*.19,u+q,v);c.quadraticCurveTo(u+q*.11,v+q*.12,u,v+1.6*q);
-      c.quadraticCurveTo(u-q*.11,v+q*.11,u-q,v);c.quadraticCurveTo(u-q*.11,v-q*.11,u,v-1.6*q);
-      c.fillStyle='#fffde5';c.fill();
-    }
-    oval(c,x,y+r*.77,q*.72,q*.65,'#fffbc1');c.restore();return;
-  }
-  c.save();c.translate(x,y);c.scale(r,r);
-  c.lineJoin='round';
-  for(const d of [-1,1]){
-    c.save();c.scale(d,1);
-    c.beginPath();c.moveTo(.28,.1);c.quadraticCurveTo(1,-.86,1.94,-.55);
-    c.quadraticCurveTo(1.72,.56,.48,.45);c.closePath();
-    c.fillStyle='#62bb92';c.fill();c.strokeStyle='#815533';c.lineWidth=.087;c.stroke();
-    if(large){
-      c.beginPath();c.moveTo(.62,.17);c.quadraticCurveTo(1.48,.11,1.73,-.43);
-      c.quadraticCurveTo(1.47,.35,.62,.17);c.fillStyle='#2b886d';c.fill();
-      line(c,.66,.09,1.58,-.39,'#e1f5a6',.063);
-      c.beginPath();c.moveTo(.15,.32);c.lineTo(.49,1.11);c.lineTo(.78,.86);c.lineTo(1.13,.92);
-      c.lineTo(.65,.18);c.fillStyle=d>0?'#e98ca3':'#43aa85';c.fill();c.strokeStyle='#b0754c';c.lineWidth=.05;c.stroke();
-    }
-    c.restore();
-  }
-  oval(c,0,.025,1.018,1.018,'#966037');
-  oval(c,0,0,.95,.95,'#ffda83');
-  oval(c,0,0,.83,.83,'#be6173');
-  for(let j=0;j<5;j++){
-    const a=j*Math.PI*.4+.078*Math.sin(t*3),dx=Math.sin(a),dy=-Math.cos(a);
-    const p=(u,v)=>[u*dx-v*dy,u*dy+v*dx];
-    c.beginPath();c.moveTo(...p(.08,0));c.bezierCurveTo(...p(.4,-.52),...p(1.1,-.29),...p(.78,0));
-    c.bezierCurveTo(...p(1.1,.29),...p(.4,.52),...p(.08,0));c.closePath();
-    c.fillStyle=j%2?'#ffbdd3':'#ffe0e8';c.fill();
-    if(large)line(c,...p(.23,0),...p(.51,0),'#fa8ca5',.05);
-  }
-  oval(c,0,0,.27,.27,'#cf7c24');oval(c,0,-.03,.225,.225,'#ffdc62');
-  oval(c,-.064,-.11,.086,.065,'#fffcdc');
-  if(large){
-    c.save();c.globalAlpha*=.22+.7*shimmer;
-    line(c,.32,-.74,.99,-.74,'#fff',.06);line(c,.65,-1.09,.65,-.39,'#fff',.06);c.restore();
+const norm=v=>Math.min(1,Math.max(0,v));
+// 运动残迹只用过去的位置，不会越过车头。入库/出站共用同一套。减弱动态时不画。
+export function jointWake(c,track,now,begin,size,{pink=false,reduce=false,amount=5}={}){
+ if(reduce||now<=begin)return;
+ c.save();c.lineJoin='round';
+ const t=now-begin;
+ const ageMax=420,parts=Math.max(0,Math.min(5,amount));
+ const at=track(now);
+ for(let i=parts-1;i>=0;i--){
+  const age=(t+i*ageMax/parts)%ageMax;
+  if(age>t)continue;
+  let p=track(now-age);
+  const travel=Math.hypot(p.x-at.x,p.y-at.y);
+  if(travel>size*age/ageMax*1.24)p=track(now-age*(size*age/ageMax*1.24/travel));
+  const speed=Math.hypot(p.dx,p.dy);if(speed<.018||Math.hypot(p.x-at.x,p.y-at.y)<.02)continue;
+  const dx=p.dx/speed,dy=p.dy/speed;
+  const u=age/ageMax,a=1-u,k=Math.max(0,Math.min(1,speed/.12));
+  const offset=Math.sin(i*4.1+u*2.6)*size*(.09+u*.21);
+  const shift=size*.42;
+  const x=p.x-dx*shift-dy*offset,y=p.y-dy*shift+dx*offset+size*.1-u*u*size*.28;
+  const leaf=pink?i===3:i===0||i===3;
+  const r=size*(leaf?.094:.098)*(.72+Math.sin(u*Math.PI)*.48)*Math.sqrt(a);
+  if(!r)continue;
+  c.save();c.translate(x,y);c.rotate((i%2?1:-1)*u*2.5+i*1.25);c.globalAlpha*=k*norm(u*9)*norm(a*2.3);
+  const petal=c.createLinearGradient(0,-r,0,r*.14);
+  petal.addColorStop(0,'#fffbed');petal.addColorStop(.54,leaf?'#bde787':pink||i===4?'#ffc6d5':'#fff2c1');
+  petal.addColorStop(1,leaf?'#59b779':pink||i===4?'#fb769c':'#ffc375');
+  if(leaf){
+   c.beginPath();c.moveTo(-r,0);c.bezierCurveTo(-r*.56,-r,r*.64,-r*.88,r,0);c.bezierCurveTo(.38*r,r*.74,-.8*r,.82*r,-r,0);c.fillStyle=petal;c.strokeStyle='#537f4b';c.lineWidth=r*.09;c.fill();c.stroke();
+   c.beginPath();c.moveTo(-r,0);c.quadraticCurveTo(-.35*r,-.18*r,r*.65,0);c.strokeStyle='#eaf3ac';c.lineWidth=r*.18;c.stroke();
   }else{
-    c.globalAlpha*=shimmer;oval(c,.60,-.62,.225,.225,'#fff');
+   const blossom=i===1||(parts===1&&i===0);
+   if(blossom){
+     const glow=c.createRadialGradient(0,0,0,0,0,r*1.9);
+     glow.addColorStop(0,'#fff5c8');glow.addColorStop(1,'#ffa5d000');
+     c.fillStyle=glow;c.fillRect(-2*r,-2*r,4*r,4*r);
+   }
+   for(let b=0;b<(blossom?5:1);b++){
+    c.rotate(Math.PI*.4);const z=r*(blossom?.92:1.12);
+    c.beginPath();c.moveTo(0,0);c.bezierCurveTo(-.72*z,-.44*z,-.54*z,-1.55*z,0,-1.01*z);c.bezierCurveTo(.54*z,-1.55*z,.72*z,-.44*z,0,0);c.fillStyle=petal;c.strokeStyle='#fff9dd';c.lineWidth=r*.09;c.fill();c.stroke();
+   }
+   if(blossom){c.beginPath();c.arc(0,0,r*.33,0,Math.PI*2);c.fillStyle='#ffcf58';c.fill()}
   }
-  c.restore();
+  c.restore()
+ }
+ c.restore()
 }

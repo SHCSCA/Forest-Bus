@@ -86,6 +86,7 @@ export function normalizeProfile(raw={}, count=releaseConfig.totalStops) {
   if(hearts)profile.hearts=hearts;
   const paused=cleanDailyRun(data.dailyPause);
   if(paused)profile.dailyPause=paused;
+  if(validDay(data.giftDay))profile.giftDay=data.giftDay;
   return profile;
 }
 
@@ -96,7 +97,9 @@ export function cleanSettings(value, audio=false) {
     if(typeof value[key]==='boolean')out[key]=value[key];
   }
   if(!audio&&['human','animal','dongbei'].includes(value.voiceStyle))out.voiceStyle=value.voiceStyle;
-  if(audio&&Number.isFinite(value.volume))out.volume=Math.max(0,Math.min(1,value.volume));
+  if(audio)for(const key of ['volume','musicLevel','voiceLevel']){
+    if(Number.isFinite(value[key]))out[key]=Math.max(0,Math.min(1,value[key]));
+  }
   return out;
 }
 

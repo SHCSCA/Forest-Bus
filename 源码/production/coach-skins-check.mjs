@@ -59,17 +59,17 @@ for(const design of busSkins)for(const color of colors)for(const cap of [2,4,6])
     const expected=load(key??'vehicles/'+cap+'-'+(dir==='left'?'right':dir)+'-'+color+'.webp');
     assert.ok(expected,'Missing bus artwork '+[color,cap,dir,design.name].join(' '));
     bus(boardContext,load,{cap,color,dir},24,24,37,39,{equipped:design.id});
-    assert.deepEqual(angles,[0,angle],design.id+' direction arrow at small board size');
+    assert.deepEqual([angles[0],angles.at(-1)],[0,angle],design.id+' direction arrow at small board size');
     assert.deepEqual(counts,[String(cap)],design.id+' seat count at small board size');
-    const layers=design.id==='crown'?[expected,load('vehicles/story/joint.webp')]:[expected];
-    assert.deepEqual(pictures,layers,'Only the matching passenger color wears the skin, plus the optional emblem');
+    const layers=[expected];
+    assert.deepEqual(pictures,layers,'Only the matching color wears the skin. Joint trails never stamp a stationary bus.');
     if(design.color===color&&!design.artwork){
       const id=[color,cap,dir].join('-'),pixels=()=>Buffer.from(boardContext.getImageData(0,0,48,48).data);
       const marked=pixels();
       boardContext.clearRect(0,0,48,48);
       bus(boardContext,load,{cap,color,dir},24,24,37,39);
       assert.ok(!marked.equals(pixels()),design.name+' visually differs from its original '+id);
-      if(liveries.has(id))assert.ok(!marked.equals(liveries.get(id)),id+' distinguishes postal and night designs');
+      if(liveries.has(id))assert.ok(!marked.equals(liveries.get(id)),id+' distinguishes cream and night designs');
       liveries.set(id,marked);
     }
   }
@@ -104,7 +104,7 @@ const unlocked=busSkins.map(design=>design.id);
 function sawDesign(seen,design){
   if(design.artwork)return seen.has(load(vehicleArtwork(design,4,'right')));
   if(design.color)return seen.has(original(design.color,6,'right'));
-  return seen.has(load('vehicles/story/joint.webp'))&&
+  return !seen.has(load('vehicles/story/joint.webp'))&&
     ['green','purple'].every(color=>seen.has(load('vehicles/story/'+color+'.webp')));
 }
 function tap(g,action,value){
@@ -203,12 +203,12 @@ for(const color of colors){
 }
 tap(small,'previewSkin','crown');
 small.tick(220);
-assert.ok(!small.target('drive'),'the badge is an overlay');
+assert.ok(!small.target('drive'),'the joint trail is an overlay');
 assert.equal(small.view().panel.pair,true);
 tap(small,'badgePair');shown.clear();small.tick(200);
 assert.equal(small.view().panel.pair,false);
 for(const color of ['green','purple'])assert.ok(shown.has(original(color,4,'right')));
-assert.ok(shown.has(load('vehicles/story/joint.webp')));
+assert.ok(!shown.has(load('vehicles/story/joint.webp')));
 tap(small,'badgePair');small.tick(200);
 assert.equal(small.view().panel.pair,true);
 tap(small,'skinEquip','crown');tap(small,'close');
@@ -314,4 +314,4 @@ for(const design of buses){
   testArrival(game,drawn,design,first,screenshots);
   assert.equal(game.view().level.id,level.id);
 }
-console.log('15 款车皮、联名徽章、180 组原车对照、确认领取与换装、45 组对应座位试驾及 1 次未解锁试驾、15 次实局逐座上客发车及旧档重启通过。');
+console.log('15 款车皮、联名花叶尾迹、180 组原车对照、确认领取与换装、45 组对应座位试驾及 1 次未解锁试驾、15 次实局逐座上客发车及旧档重启通过。');

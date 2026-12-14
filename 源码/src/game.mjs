@@ -37,6 +37,7 @@ import {createImageCache} from './image-cache.mjs';
 import {createStationVista} from './station-vista.mjs';
 import {readShareCard,recordText,challengeResult} from './share-cards.mjs';
 import {oneHandPuzzle,oneHandResult} from './one-hand.mjs';
+import {handInvitation} from './hand-paint.mjs';
 
 const mapFriction=-Math.log(.92)/16.67;
 const fxSampleSteps=[
@@ -51,6 +52,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   let saves=createSaveSession(host,levels.length,levels),profile=saves.disk.progress;
   const au=createAudio({...host,get:k=>k==='audio'?saves.disk.audio:host.get(k),
     set:(k,v)=>k==='audio'?saves.field(k,v):host.set(k,v)}),getArt=createImageCache(host);
+  getArt.cacheCanvas=host.cacheCanvas;
   const defaults={voiceStyle:releaseConfig.defaultVoiceStyle,reduce:host.quiet(),haptics:true};
   let prefs={...defaults,...saves.disk.preferences};
   const particles=createParticles();
@@ -97,10 +99,15 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   }
   function nudge(text,ms=1700) {toastData={text,until:t+ms};}
   function sharePayload(){
-    if(hand?.id)return {
-      title:hand.advanced?'同色车，选几座才走得通？':'只剩一个泊位，哪辆车能救场？',
-      query:'from=hand&puzzle='+hand.id+'&v=1',imageUrl:'assets/share/'+(level.id>=151?'rain':level.id>=101?'sakura':'lake')+'.jpg'
-    };
+    if(hand?.id){
+      const fallback='assets/share/'+(level.id>=151?'rain':level.id>=101?'sakura':'lake')+'.jpg';
+      return {
+        title:hand.outcome?.correct?'我选对了！这两辆巴士，你会先派哪一辆？':
+          hand.outcome?'这一步难住我了，帮我选辆巴士吧！':hand.advanced?'同色车，选几座才走得通？':'只剩一个泊位，哪辆车能救场？',
+        query:'from=hand&puzzle='+hand.id+'&v=1',
+        imageUrl:host.shareCover?.('hand-'+hand.id,c=>handInvitation(c,getArt,hand),fallback)||fallback
+      };
+    }
     if(screen==='game'&&dailyKey)return {
       title:'森林巴士站 · '+dailyKey+' 每日加急，来试试同一题！',
       query:'from=daily&day='+dailyKey+'&v=1',imageUrl:'assets/share/lake.jpg'
@@ -144,7 +151,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     }
     if(screen!=='home'||panel)return;
     const card=pendingCard;pendingCard=null;
-    if(card.type==='hand')startHand(card.id);
+    if(card.type==='hand')startHand(card.id,true);
     else if(card.type==='memory'){
       preloadPack('gallery',true);
       panel={name:'memory',index:card.index,received:true};
@@ -243,7 +250,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(!line || (!force&&spoken.has(key)))return;
     const accepted=au.cue(key,force,style);
     // 被压低优先级的报站不能盖住正在显示的提示。
-    if(!accepted&&au.config.voice&&au.config.volume)return;
+    if(!accepted&&au.config.voice&&au.config.volume&&au.config.voiceLevel)return;
     spoken.add(key);
     const timing=releaseConfig.animalAudio;
     const readingMs=timing.captionLeadMs+Array.from(line).length*timing.captionPerCharMs;
@@ -254,7 +261,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     particles.reset();
     visual={queues:state.lanes.map(l=>[...l]),bays:state.bays.map(b=>b&&{...b}),stock:[...state.stock],gates:[...state.gates],
       visible:new Set(carriers.map(c=>c.id)),revealed:new Set(state.revealed),prefer:state.prefer,
-      transit:[],crossing:[],vipLabels:[],gateFlips:[],flash:null,bump:null,relay:null,queueMotion:new Map(),revealAt:new Map(),garageAt:new Map(),
+      transit:[],wakes:[],crossing:[],vipLabels:[],gateFlips:[],flash:null,bump:null,relay:null,queueMotion:new Map(),revealAt:new Map(),garageAt:new Map(),
       riderSince:new Map(state.lanes.flatMap(lane=>lane.slice(0,level.dual?4:8)).map(id=>[id,t])),
       unlockAt:[],keyFlights:[],chainHint:null,unlockedKeys:new Set(state.unlockedKeys??[]),waveCount:state.wave?3:0,reward:null,particles:particles.pool};
     held=state.bays.map(b=>b?Infinity:0);
@@ -635,7 +642,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
           const closeAt=boardedUntil[e.slot]??t;
           const fire=closeAt+(prefs.reduce?45:paceConfig.full)/pace;
           const clip=intoPlace(level,car,e.slot,'out',fire,layout,prefs.reduce,pace);
-          held[e.slot]=fire+.52*(clip.end-fire);
+          held[e.slot]=clip.readyAt;
           const high=leaves.indexOf(e)>0;
           enqueue(closeAt,()=>{
             const bay=visual.bays[e.slot];
@@ -647,13 +654,16 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
             visual.transit.push(clip);
             if(car.cap===6)au.play('latch',{slot:e.slot});
           });
-          const release=fire+(car.cap===6?timing.latch:0);
+          const release=clip.releaseAt;
           enqueue(release,()=>{
             const doubleDeck=car.cap===6,pos=bayPos(e.slot,layout);
             vibrate(doubleDeck?'medium':'light');
             if(!prefs.reduce){
               if(doubleDeck)visual.shakeAt=release;
-              particles.emit(doubleDeck?'confetti':'stars',pos.x,pos.y-(doubleDeck?17:12),release,
+              const slots=hand?.skins?.equippedByColor??profile.skins.equippedByColor;
+              const special=(hand?.design?hand.trialTier:activeHonor(profile))||wearing(slots,'crown')||
+                ((hand?.design||!friendWear(profile)[car.color])&&findSkin(slots[car.color])?.story);
+              if(!special)particles.emit(doubleDeck?'confetti':'stars',pos.x,pos.y-(doubleDeck?17:12),release,
                 {count:doubleDeck?12:car.cap===4?6:4,seed:e.slot});
             }
             au.play('full',{slot:e.slot,answer:high,relay:leaves.indexOf(e)});
@@ -810,9 +820,10 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       panel=null;magnetPick=true;feedback('点停车场里一辆被挡住的车。');
     } else nudge('当前车场没有被困车辆。');
   }
-  function startHand(id){
+  function startHand(id,fromFriend=false){
     const puzzle=oneHandPuzzle(levels,id);
-    if(puzzle)begin(puzzle.level,{isPractice:true,puzzle:{...puzzle,step:0}});
+    if(puzzle&&host.shareCover)getArt('scenes/morning.webp');
+    if(puzzle)begin(puzzle.level,{isPractice:true,puzzle:{...puzzle,step:0,fromFriend}});
   }
   function openHandBook(id){
     if(screen==='game')toHome();
@@ -825,7 +836,11 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     const [stop,id]=coachTrip(design,panel.cap);
     const next=levels[stop-1];
     const skins={...profile.skins,equippedByColor:{...profile.skins.equippedByColor,[design.color]:design.id}};
-    begin(next,{isPractice:true,puzzle:{design,back:panel,state:initial(next),choices:[id],skins}});
+    if(design.story){
+      if(panel.trialJoint)skins.equippedByColor.all='crown';
+      else delete skins.equippedByColor.all;
+    }
+    begin(next,{isPractice:true,puzzle:{design,back:panel,state:initial(next),choices:[id],skins,trialTier:design.story?panel.trialTier:0}});
   }
   function takeHand(id){
     if(hand.outcome||!hand.choices.includes(id)||isAnimating())return;
@@ -833,7 +848,8 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(move.reason)return;
     hand.outcome=hand.design?{correct:true}:oneHandResult(hand,id);
     if(hand.id&&hand.outcome.correct){
-      const award=saves.act({kind:'oneHand',id:hand.id,stamp:dayKey()});
+      const stamp=dayKey(),award=saves.act({kind:'oneHand',id:hand.id,stamp});
+      if(award.ok)hand.solvedOn=stamp;
       if(award.weekly)hand.weekNote=weekNote(growthView(profile).weekly);
       hand.unlocks=award.unlocked;
       hand.repeat=award.duplicate;
@@ -973,6 +989,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   function panelExit() {
     if(panel?.name==='pause'){resumeGame();return;}
     if(panel?.name==='growth'&&panel.gift){panel.gift=false;return;}
+    if(panel?.name==='growth'&&panel.shopDetail){panel=panel.back;return;}
     if(panel?.name==='growth'&&(panel.receipt||panel.carPage)){panel.receipt=null;panel.carPage=false;return;}
     if(panel?.name==='handDone'){
       if(hand.design)handle('endDrive');else openHandBook(hand.id);
@@ -1014,6 +1031,10 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     homeBackdrop=null;lastFrameWasHome=false;panorama.center();
     if(next.localOK)nudge('已读取本机进度 · 第 '+(run?.id||profile.next)+' 站',3400);
   }
+  function shopFriend(){
+    if(panel?.name!=='shop'||panel.tab!=='skins')return -1;
+    return homeHearts(profile).partners.findIndex(p=>p.color===(panel.color||'red'));
+  }
   function handle(action,value) {
     if(host.privacy?.needed){
       if(action==='privacyRead')host.privacy.readContract();
@@ -1034,6 +1055,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       }
       case 'growthTab':{
         if(panel?.name!=='growth')break;
+        panel.shopDetail=false;
         panel.tab=value;panel.gift=false;panel.reply=false;panel.receipt=null;panel.carPage=false;
         const g=growthView(profile);
         if(value===2){
@@ -1060,12 +1082,14 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       }
       case 'giftClose':if(panel?.name==='growth')panel.gift=false;break;
       case 'heartClaim':{
-        if(panel?.name!=='growth'||panel.tab!==0||panel.receipt||panel.gift)break;
-        const a=growthView(profile).partners[panel.friend];
-        if(!a?.claimable||a.color!==value)break;
+        const index=shopFriend();
+        if(index<0&&(panel?.name!=='growth'||panel.tab!==0||panel.receipt||panel.gift))break;
+        const a=growthView(profile).partners[index<0?panel.friend:index];
+        if(!a?.claimable||a.color!==value||(index>=0&&a.level!==a.max))break;
         const r=saves.act({kind:'heartClaim',color:a.color});
         if(!r.ok){nudge(r.full?(supplies[r.item]?.title||'车票')+'已满，使用一些后再领':'未能领取，请重试');break;}
         if(!r.duplicate){
+          if(index>=0)panel={name:'growth',tab:0,friend:index,back:panel,shopDetail:true};
           panel.receipt=r;panel.carPage=false;panel.openAt=t;
           boatPick=panel.friend;boatAt=t;au.play('success');
         }
@@ -1073,17 +1097,19 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       }
       case 'friendCar':{
         if(panel?.name!=='growth'){
-          if(panel?.name!=='shop')break;
-          handle('growth',0);panel.friend=value;
+          if(shopFriend()!==value||value<0)break;
+          panel={name:'growth',tab:0,friend:value,back:panel,shopDetail:true};
         }
         panel.receipt=null;panel.carPage=true;panel.cap=4;panel.dir='right';break;
       }
       case 'friendWear':{
-        if(panel?.name!=='growth'||!panel.carPage)break;
-        const a=growthView(profile).partners[panel.friend];
-        if(!a?.skinOwned)break;
+        const index=shopFriend();
+        if(index<0&&(panel?.name!=='growth'||!panel.carPage))break;
+        const target=index<0?panel.friend:index;
+        const a=growthView(profile).partners[target];
+        if(!a?.skinOwned||a.color!==value)break;
         if(saves.act({kind:'friendWear',color:a.color,on:!a.skinOn}).ok){
-          au.play('decor');boatPick=panel.friend;boatAt=t;
+          au.play('decor');boatPick=target;boatAt=t;
           nudge(a.skinOn?'已恢复原穿戴':'已穿上伙伴专属车皮');
         }
         break;
@@ -1096,7 +1122,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         const on=panel.tier!==g.wornTier;
         if(saves.act({kind:'honor',on,tier:panel.tier}).ok){
           au.play('decor');
-          nudge(on?'五色已穿上「'+g.honors[panel.tier-1].name+'」':'已收起荣誉车衣');
+          nudge(on?'发车特效已开启 · '+g.honors[panel.tier-1].name:'已关闭荣誉特效');
         }
         break;
       }
@@ -1114,7 +1140,24 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         break;
       }
       case 'handPage':panel.page=value;break;
-      case 'handStart':startHand(value);break;
+      case 'handStart':startHand(value,!!hand?.fromFriend&&hand.id===value);break;
+      case 'handGift':
+        if(panel?.name==='handDone'&&hand?.outcome?.correct&&hand.id&&hand.solvedOn===dayKey()&&
+            (!profile.giftDay||profile.giftDay<hand.solvedOn))panel={name:'handGift',back:panel};
+        break;
+      case 'takeGift':{
+        if(panel?.name!=='handGift'||!hand?.outcome?.correct||!hand.id)break;
+        const at=Date.now();
+        if(hand.solvedOn!==dayKey(at)){panel=panel.back;nudge('新的一天啦，再答对一题就能领补给。');break;}
+        const result=saves.act({kind:'handGift',at,day:hand.solvedOn,id:hand.id,item:value});
+        if(!result.ok){nudge('已满，请改选其他补给。');break;}
+        panel=panel.back;
+        if(!result.duplicate&&saves.localOK){
+          au.play('ticket',{index:2});
+          nudge(value==='coffee'?'已补充 1 杯咖啡':'已领取 1 张'+supplies[value].title);
+        }
+        break;
+      }
       case 'handStep':{
         if(!hand?.outcome?.correct||!hand.follow?.[hand.step]||isAnimating())break;
         const move=dispatch(level,state,hand.follow[hand.step]);
@@ -1300,7 +1343,15 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
 
         }
         break;
-      case 'volume':au.configChange('volume',Math.max(0,Math.min(1,au.config.volume+value)));break;
+      case 'volume':case 'musicLevel':case 'voiceLevel':{
+        if(panel?.name!=='settings')break;
+        const level=clamp(Math.round((au.config[action]+value)*100)/100);
+        au.configChange(action,level);
+        if(action==='voiceLevel'&&level&&au.config.voice&&au.config.volume&&!au.speaking()){
+          stopFxSample();broadcast('board',true);
+        }
+        break;
+      }
       case 'skip':closeStory();break;
       case 'pauseStory':
         if(panel.paused){panel.endAt=t+panel.left;panel.paused=false;broadcast(panel.index===5?'night':chapters[panel.index].voice,true);}
@@ -1342,7 +1393,13 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         break;
       case 'previewDecor':panel={name:'decorPreview',id:value,back:panel};break;
       case 'previewSkin':
-        if(findSkin(value))panel={name:'skinPreview',id:value,cap:6,dir:'right',back:panel,pair:value==='crown'};
+        if(findSkin(value))panel={name:'skinPreview',id:value,cap:6,dir:'right',back:panel,pair:value==='crown',
+          trialJoint:wearing(profile.skins.equippedByColor,'crown'),trialTier:activeHonor(profile)};
+        break;
+      case 'trialLayer':
+        if(panel?.name!=='skinPreview'||!findSkin(panel.id)?.story||prefs.reduce)break;
+        if(value==='honor')panel.trialTier=(panel.trialTier+1)%4;
+        if(value==='pair')panel.trialJoint=!panel.trialJoint;
         break;
       case 'nextColor':{
         const current=panel?.name==='skinPreview'&&findSkin(panel.id);
@@ -1479,7 +1536,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     return {
       t,hudStarted,level,state,screen,panel,practice,visual,hand,profile:hand?.skins?{...profile,skins:hand.skins}:profile,guide,crisis,stats:{...stats},preview:previewCar(),privacy:host.privacy,levels,savedRun:run,saveStatus:saves.status,saveBlocked:!saves.localOK,kind:host.kind,rankCanvas,magnetPick,
       riderReaction:riderReaction?.until>t?riderReaction:null,clue:clue?.until>t?clue:null,
-      honor:hand?.design?0:activeHonor(profile),
+      honor:hand?.design?hand.trialTier||0:activeHonor(profile),
       friends:hand?.design?null:friendWear(profile),
       heartReady:screen==='home'?heartReady(profile):0,boatPick,boatAt,
       streak:!practice&&!dailyKey?streakTier(profile.streak):0,
@@ -1638,7 +1695,13 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         const action=actions.shift();try{action.fn();}catch(error){logGameError('game.feedback',error,{at:action.at});}
       }
       visual.vipLabels=visual.vipLabels.filter(f=>t<f.at+timing.vip);
-      visual.transit=visual.transit.filter(f=>t<f.end);
+      // 车离屏后只保留短暂的余光，既不占用泊位，也不阻塞下一步与结算。
+      if(visual.wakes.length)visual.wakes=visual.wakes.filter(f=>!prefs.reduce&&t<f.end+210);
+      visual.transit=visual.transit.filter(f=>{
+        if(t<f.end)return true;
+        if(!prefs.reduce&&f.kind==='out'&&t<f.end+210)visual.wakes.push(f);
+        return false;
+      });
       visual.crossing=visual.crossing.filter(f=>t<f.end);
       visual.keyFlights=visual.keyFlights.filter(f=>t<f.until+35);
       const onScene=panel?.name==='story';

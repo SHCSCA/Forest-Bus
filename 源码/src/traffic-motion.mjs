@@ -25,17 +25,20 @@ export function intoPlace(level,car,slot,kind,begin,stage,reduced,pace) {
   const hold=kind==='out'&&car.cap===6?releaseConfig.timing.latch:kind==='in'&&!reduced?paceConfig.recoil/pace:0;
   const travel=kind==='out'?clamp(320+path.length*.84,450,690)
     :clamp(440+path.length*.90,paceConfig.driveMin,paceConfig.driveMax);
-  const end=begin+hold+travel*(reduced?.67:1)/pace;
+  // 满载离站多留 20% 展示时间，前半程先让出泊位。减弱动态、入位和空运沿用原节奏。
+  const cruise=kind==='out'&&!reduced;
+  const drive=travel*(reduced?.67:1)/pace;
+  const end=begin+hold+drive*(cruise?1.2:1);
   const w=car.cap===6?67:51,h=car.cap===6?57:46;
   return {
-    id:car.id,slot,kind,begin,end,w,h,
+    id:car.id,slot,kind,begin,end,w,h,releaseAt:begin+hold,readyAt:begin+.52*(hold+drive),
     point(t,stage) {
       if(oldStage!==stage) {
         path=routeFor(stage);oldStage=stage;
       }
       const since=t-begin;
       const u=clamp((since-hold)/(end-begin-hold));
-      const motion=kind==='out'?u*(.62+.38*u):smooth(u);
+      const motion=cruise?u*(.81+.19*u):kind==='out'?u*(.62+.38*u):smooth(u);
       const p=path.sample(motion);
       if(kind==='in'&&hold&&since<hold){
         const [dx,dy]=directions[car.dir];

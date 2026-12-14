@@ -10,7 +10,7 @@ const dessert=[
   {id:'lights',name:'蓝莓挞猫头鹰',driver:'猫头鹰',color:'purple',artwork:'line23/coaches/moonship.webp',
     tint:'#eaddf1',requirement:'300 星或 360 车票',stars:300,price:360}
 ];
-const trail=['枫叶邮车','海浪邮车','向日葵邮车','嫩芽邮车','紫藤花邮车'];
+const trail=['草莓牛奶','海盐苏打','蜂蜜布丁','抹茶拿铁','香芋牛乳'];
 const night=[
   ['莓心小红狐','飞吻','#ffe1dc','#943b4a','#b9545c'],
   ['泡泡小雪熊','泡泡','#d6f4ff','#23517a','#3b799e'],
@@ -22,7 +22,7 @@ const designs=[
   ...dessert.map(s=>({...s,series:'dessert',collection:'奶油甜品屋',rarity:'稀有'})),
   ...dessert.map(({color,driver,tint},i)=>{
     const stop=[20,20,10,11,61][i],choice=i<2;
-    return {id:'trail-'+color,name:trail[i],color,driver,tint,series:'trail',collection:'林间邮班',rarity:'常见',
+    return {id:'trail-'+color,name:trail[i],color,driver,tint,series:'trail',collection:'奶油日常',rarity:'常见',
       stop,choice,requirement:choice?'第 5 站红蓝任选，第 20 站集齐':'通关第 '+stop+' 站'};
   }),
   ...dessert.map(({color,driver},i)=>{
@@ -32,7 +32,7 @@ const designs=[
       story:true,bunny,motif,edge,mid,artwork:bunny?'vehicles/bunny/lop.webp':'vehicles/story/'+color+'.webp',
       advanced,intro,requirement:'进阶 '+advanced+' 题'+(intro?'或入门 5 题':'')};
   }),
-  {id:'crown',name:'森樱双站联名',driver:'双站联名',series:'badge',collection:'联名徽章',rarity:'联名',
+  {id:'crown',name:'森樱双站联名',driver:'双站联名',series:'badge',collection:'花叶尾迹',rarity:'联名',
     tint:'#f2ddd5',requirement:'第 200 站或 15 次激励视频',stop:200,ads:15}
 ];
 export const coachConfig=Object.freeze({

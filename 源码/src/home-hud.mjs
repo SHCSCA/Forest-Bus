@@ -16,7 +16,7 @@ function glass(c,x,y,w,h,r=h/2){
   rect(c,x+1.5,y+1.5,w-3,h-3,Math.max(1,r-1.5),null,'rgba(255,255,255,.65)',.75);
 }
 
-function icon(c,type,x,y,size){
+export function icon(c,type,x,y,size){
   c.save();c.translate(x,y);c.scale(size/12,size/12);
   c.lineCap='round';c.lineJoin='round';c.lineWidth=1.3;c.strokeStyle=outline;
   if(type==='map'){

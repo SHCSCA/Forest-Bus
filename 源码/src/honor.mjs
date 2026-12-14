@@ -1,4 +1,4 @@
-import {line,oval,rect} from './paint-kit.mjs';
+import {line,oval} from './paint-kit.mjs';
 
 const palette=[
  ['#285947','#45b48f','#a5f4d6','#ffffc5'],
@@ -11,7 +11,7 @@ function gleam(c,x,y,r,tint){
   c.quadraticCurveTo(x,y,x,y-r);c.fillStyle=tint;c.fill();
 }
 
-// 独立的小珐琅章和缎带，预览与棋盘使用同一组轮廓。
+// 周章只出现在任务、奖励和特效选择区。
 export function honorPin(c,x,y,r,tier,t){
   const [ink,base,edge,light]=palette[tier-1];
   const beat=t===undefined?0:Math.sin(t*.0038);
@@ -58,31 +58,78 @@ export function honorPin(c,x,y,r,tier,t){
   gleam(c,-.68,-.69,.32+.19*beat,'#fff');
   c.restore();
 }
-export function honorPaint(c,car,dir,w,h,tier,t){
+
+// 满载离站的短尾迹。只读过去的轨迹，先画光点再画车辆，停车时不创建装饰。
+export function honorGem(c,tier,r){
   const [ink,base,edge,light]=palette[tier-1];
-  const vertical=dir==='up'||dir==='down',side=dir==='left'?-1:1;
-  const span=w*(vertical?.59:.54),r=Math.min(w*(vertical?.105:.079),h*(vertical?.072:.103));
-  const x=vertical?0:-side*span*.28,y=h*(vertical?car.cap===6?-.324:-.233:car.cap===6?-.345:-.315);
-  c.save();c.globalCompositeOperation='source-atop';
-  const left=-span*.5-(vertical?0:side*w*.08);
-  const satin=c.createLinearGradient(0,y-r*.54,0,y+r*.54);
-  satin.addColorStop(0,light);satin.addColorStop(.3,edge);satin.addColorStop(.64,base);satin.addColorStop(1,ink);
-  rect(c,left,y-r*.47,span,r*.94,r*.45,ink);
-  rect(c,left+r*.09,y-r*.38,span-r*.18,r*.76,r*.33,satin);
-  for(let i=1;i<10;i++)oval(c,left+span*i/10,y+r*.29,r*.09,r*.09,light);
-  for(let i=0;i<(tier===3?4:2);i++){
-    const u=(((t??700)/2200+i*.25+(Number(car.id)||0)*.11)%1);
-    gleam(c,left+span/2+side*(u-.5)*(span-r),y,r*.85*Math.sin(u*Math.PI),light);
-  }
-  honorPin(c,x,y,r,tier,t);
-  // 短车顶留给方向牌。两侧的同色珠灯在最密棋盘上也能辨认荣誉等级。
-  for(const s of [-1,1]){
-    const a=s*w*(vertical?.348:.342);
-    const b=h*(vertical?(dir==='up'?.075:.022):car.cap===6?.287:.20);
-    const beat=t===undefined?0:Math.sin(t*.005+s);
-    const z=r*(vertical?.59:.63),rx=vertical?z:z*1.66,ry=vertical?z*1.52:z;
-    oval(c,a,b,rx,ry,ink);oval(c,a,b,rx*.88,ry*.88,base);
-    oval(c,a,b-z*.27,rx*.7,ry*.5,edge);gleam(c,a,b-z*.18,z*(1.23+.44*beat),light);
+  c.save();c.scale(r,r);c.lineJoin=c.lineCap='round';
+  const g=c.createLinearGradient(0,-1,0,1);
+  g.addColorStop(0,light);g.addColorStop(.46,edge);g.addColorStop(1,base);
+  if(tier===1){
+    for(const s of [-1,1]){
+      c.save();c.scale(s,1);c.rotate(s===1?-.16:.16);
+      c.beginPath();c.moveTo(.01,.46);c.bezierCurveTo(-.11,-.32,.35,-.69,1.06,-.59);
+      c.bezierCurveTo(1.02,.15,.74,.58,.01,.46);
+      c.fillStyle=g;c.fill();c.strokeStyle=ink;c.lineWidth=.065;c.stroke();
+      line(c,0,.41,.56,-.14,'#348a64',.095);c.restore();
+    }
+    line(c,0,.35,0,.75,ink,.10);
+  }else if(tier===2){
+    c.beginPath();c.moveTo(.47,-.88);c.bezierCurveTo(-.15,-.59,-.12,.61,.98,.2);
+    c.bezierCurveTo(.44,1.61,-1.34,.77,-.91,-.43);
+    c.quadraticCurveTo(-.53,-1.26,.47,-.88);
+    c.fillStyle=g;c.fill();c.lineWidth=.08;c.strokeStyle=ink;c.stroke();
+    gleam(c,.54,-.37,.33,'#a7a4ff');
+  }else{
+    c.beginPath();
+    for(let j=0;j<10;j++){
+      const angle=j*Math.PI/5,a=j%2?.54:1;
+      c.lineTo(a*Math.sin(angle),-a*Math.cos(angle));
+    }
+    c.closePath();c.fillStyle=g;c.fill();c.strokeStyle='#c66e37';c.lineWidth=.09;c.stroke();
+    gleam(c,-.16,-.21,.29,'#fff');
   }
   c.restore();
+}
+export function honorTrail(c,track,now,begin,size,tier,{reduce=false,joint=false,amount=5}={}){
+  if(reduce||!palette[tier-1]||now<=begin||size<=0||amount<=0)return;
+  const head=track(now),prev=track(Math.max(begin,now-15));
+  if(Math.hypot(head.x-prev.x,head.y-prev.y)<.02)return;
+  const n=Math.min(joint?3:5,amount),life=size>100?1100:340,elapsed=now-begin;
+  // 一个缓慢浮动的主题符号，周围只有细光。快速转弯时按年龄限制尾迹长度。
+  for(let i=0;i<n;i++){
+    const u=i===0?.37+.076*Math.sin(6.28*elapsed/life):(elapsed/life+(i-1)/(n-1))%1;
+    const age=Math.min(elapsed,u*life);
+    const p=track(now-age),len=Math.hypot(p.dx,p.dy);
+    if(len<.015)continue;
+    const dx=p.dx/len,dy=p.dy/len;
+    const drift=(joint?-.17:.01)+(i?.14*Math.sin(4.7*u+i*3.8):.035*Math.cos(elapsed*.008))-u*u*.13;
+    const lag=Math.min(1,size*u*.69/Math.max(.01,Math.hypot(head.x-p.x,head.y-p.y)));
+    const x=head.x+(p.x-head.x)*lag-size*(dx*.49+dy*drift);
+    const y=head.y+(p.y-head.y)*lag-size*(dy*.49-dx*drift);
+    const a=Math.min(1,elapsed/65,u*7,(1-u)*3.8),r=size*(joint?.082:.096)*(i?.68-.32*u:.94);
+    c.save();c.translate(x,y);c.globalAlpha*=a;
+    if(!i){
+      const [,color,edge]=palette[tier-1],s=elapsed/life;
+      const shine=c.createRadialGradient(0,0,0,0,0,r*2.3);
+      shine.addColorStop(0,edge);shine.addColorStop(.37,color+'73');shine.addColorStop(1,color+'00');
+      oval(c,0,0,r*2.3,r*2.3,shine);
+      c.save();c.rotate(Math.atan2(dy,dx));
+      for(let j=0;j<tier;j++){
+        const shift=r*((j-1)*.75+Math.sin(s*5+j)*.46);
+        const beam=c.createLinearGradient(0,0,-r*4,0);
+        beam.addColorStop(0,'#fff9d9');beam.addColorStop(.38,edge);beam.addColorStop(1,color+'00');
+        c.beginPath();c.moveTo(-r*.48,0);c.quadraticCurveTo(-r*2,shift-r*.45,-r*(3.55+.33*j),shift*1.45);
+        c.quadraticCurveTo(-r*2,shift+r*.06,-r*.48,r*.13);c.fillStyle=beam;c.fill();
+      }
+      c.restore();
+    }
+    c.rotate((i%2?-.5:.5)*(u*1.4-.52));
+    if(i===0)honorGem(c,tier,r);
+    else{
+      gleam(c,0,0,r*.78,palette[tier-1][1]);
+      gleam(c,0,0,r*.47,'#fffbe5');
+    }
+    c.restore();
+  }
 }

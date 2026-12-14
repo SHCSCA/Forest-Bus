@@ -6,10 +6,13 @@ import {clamp,width} from './layout.mjs';
 import {easeOutBack,smooth} from './effects.mjs';
 import {socialBeat,socialRole} from './actors.mjs';
 import {castNotes,inventoryCount} from './station.mjs';
-import {hasWorn,vehicleSkin} from './skins.mjs';
-import {creamPuff,sugarBerry,sugarHeart} from './coach-effects.mjs';
+import {jointWake} from './joint-crest.mjs';
+import {honorTrail} from './honor.mjs';
+import {hasWorn,vehicleSkin,wearing} from './skins.mjs';
+import {creamPuff,sugarHeart} from './coach-effects.mjs';
 import {liverySpark} from './coach-livery.mjs';
 import {paradeTrail,boardingSpark} from './coach-parade.mjs';
+import {launchBloom} from './collector-trail.mjs';
 import {speech,skin,line,pressScale,themePaper,oval,contain,warm,arrow,label,art,pictogram,themeRoad,rect,badgeMark,round} from './paint-kit.mjs';
 import {area,parkPos,parkSize,keyPoint,queuePos,bayPos} from './board-layout.mjs';
 import {bus,coachDoorAtBay,liveActor,riderSeed,exchangeTicket,replyLine,actor,drawKeyToken} from './paint-sprites.mjs';
@@ -30,13 +33,6 @@ function petals(c,x,y,size,tilt,light=false){
   c.beginPath();c.moveTo(-size,0);c.quadraticCurveTo(-size*.25,-size*.86,size*.88,-size*.35);
   c.quadraticCurveTo(size*.65,-size*.13,size,0);c.quadraticCurveTo(size*.02,size*.85,-size,0);
   c.fillStyle=light?'#ffd8d7':'#ee9bb4';c.fill();c.restore();
-}
-
-function leaf(c,x,y,size,tilt,color='#d7b27c',stem='#a27749'){
-  c.save();c.translate(x,y);c.rotate(tilt);
-  c.beginPath();c.moveTo(-size,0);c.quadraticCurveTo(-1,-size*.82,size,0);
-  c.quadraticCurveTo(0,size*.72,-size,0);c.fillStyle=color;c.fill();
-  line(c,-size*.61,0,size*.67,0,stem,.7);c.restore();
 }
 
 function ripples(c,top,h,t,reduce){
@@ -248,7 +244,7 @@ export function road(c,media,view) {
       const stretch=berthStretch(parked,t,reduce)-landing;
       bus(c,media,car,x,y+9,58,54,{rot:'right',load:parked.load,doorOpen:opened*(1-closing),
         seatLight:!reduce&&(boarded<150||closing>0),exclusive:true,
-        stretch,crown,shineAt:reduce?undefined:t,equipped,honor:view.honor,friend});
+        stretch,crown,shineAt:reduce?undefined:t,equipped,friend});
       if(style?.color&&!reduce)boardingSpark(c,style,x,y+9,boarded);
       if(style?.color&&!reduce&&boarded<150){
         const door=coachDoorAtBay(c,media,car,{x,y},equipped,stretch);
@@ -376,7 +372,7 @@ export function yard(c,media,view) {
     const shake=reduce?1:hint?.car===car.id&&t<hint.until?clamp((t-hint.at)/260):heldLock?clamp((view.preview.age??0)/260):1;
     const chainRattle=Math.sin(shake*Math.PI*10)*(1-shake)*.24;
     bus(c,media,car,p.x+dx*shove,p.y+dy*shove,w,h,{lit,hidden,scale,curtain,garage,crown:view.streak,shineAt:reduce?undefined:t,
-      equipped:view.profile?.skins?.equippedByColor,honor:view.honor,friend:view.friends?.[car.color],chainId,keyId,chainRattle});
+      equipped:view.profile?.skins?.equippedByColor,friend:view.friends?.[car.color],chainId,keyId,chainRattle});
     if(garage!==undefined)c.restore();
     if(view.clue?.id===car.id){
       c.save();
@@ -539,26 +535,6 @@ function starGlint(c,x,y,size,color){
   c.quadraticCurveTo(x-size*.14,y,x-size,y);c.fillStyle=color;c.fill();
 }
 
-function skinTrail(c,design,x,y,r,i,t){
-  const id=design.id;
-  if(design.color&&!design.artwork){
-    liverySpark(c,design,x,y,r*.78);
-    starGlint(c,x+r*.77,y-r*.69,r*.33,'#ffdb7a');
-    return;
-  }
-  if(id==='crown'){
-    petals(c,x-2,y,r*.85,t*.003+i,i%2===0);
-    petals(c,x+r,y-r*.52,r*.43,-i,i%2!==0);
-    return;
-  }
-  creamPuff(c,x,y,r*.76);
-  const ax=x+r*.86,ay=y-r*.52;
-  if(id==='sakura'||id==='lights')sugarBerry(c,ax,ay,r*.81,id==='lights');
-  else if(id==='lotus')leaf(c,ax,ay,r*.72,t*.003+i,'#96b760','#618349');
-  else if(id==='oak')oval(c,ax,ay,r*.39,r*.39,'#8dd9ed');
-  else starGlint(c,ax,ay,r*.62,'#efbc4f');
-}
-
 function chainEffects(c,{t,visual,level,stage,reduce}){
   const hint=visual.chainHint;
   if(hint&&t<hint.until){
@@ -618,18 +594,51 @@ export function motion(c,media,view) {
   const equipped=view.profile?.skins?.equippedByColor;
   const effects=reduce?[]:visual.particles.filter(p=>t>=p.at&&t<p.end);
   const sheet=art(c,media,'props/vfx-sheet.webp');
+  const pair=wearing(equipped,'crown');
   const reserve=hasWorn(equipped)?5:0;
   let trailLimit=Math.min(15-reserve,60-reserve-effects.length);
   c.save();
   for(const p of effects)if(p.kind==='rainbow')rainbowTrail(c,sheet,p,t,stage);
   c.restore();
-  for(const clip of visual.transit) {
-    const {x,y,rot,u,lean,dx,dy}=clip.point(t,stage),v=vehicle(level,clip.id);
+  const wakes=reduce?null:visual.wakes;
+  const trails=wakes?.length?wakes.concat(visual.transit):visual.transit;
+  // 先画所有特效再画全部车身，连发时后一辆车的光带不会盖住前车乘客。
+  for(const clip of trails) {
+    const v=vehicle(level,clip.id);
     const friend=view.friends?.[v.color],style=friend?null:vehicleSkin(equipped,v.color);
     if(!reduce&&clip.kind!=='lift') {
       const magic=style?.color&&(style.series==='night'||clip.kind==='out');
-      if(magic)paradeTrail(c,style,clip,v,stage,t);
-      const cloudCount=magic?0:Math.min(trailLimit,v.cap===6?5:3);
+      const honor=clip.kind==='out'&&view.honor;
+      if(t>=clip.end){
+        const elapsed=t-clip.end;
+        if(elapsed<210&&style?.story){
+          c.save();c.translate(elapsed*.34,0);c.globalAlpha*=(1-elapsed/210)**2;
+          paradeTrail(c,style,clip,v,stage,clip.end,{tier:honor,pair,pink:level.id>=101,quiet:visual.transit.length>1});
+          c.restore();
+        }
+        continue;
+      }
+      const {x,y,u,dx,dy}=clip.point(t,stage);
+      if(clip.kind==='out'&&(style?.story||honor||pair)){
+        const origin=bayPos(clip.slot,stage);
+        launchBloom(c,origin.x,origin.y,t-(clip.releaseAt??clip.begin),style?.story?v.color:null,honor,pair);
+      }
+      // 典藏始终绘制自己的尾迹。多车连发时只减少散光，保留荣誉和联名的识别图案。
+      if(style?.story){
+        paradeTrail(c,style,clip,v,stage,t,{tier:honor,pair,pink:level.id>=101,quiet:visual.transit.length>2||trailLimit<4});
+        trailLimit=Math.max(0,trailLimit-4);
+      }else if(honor){
+        const amount=Math.min(Math.max(1,trailLimit),pair||magic?3:5);
+        honorTrail(c,at=>clip.point(at,stage),t,clip.begin,clip.w,honor,{joint:!!(pair||magic),amount});
+        trailLimit-=amount;
+      }
+      if(pair&&!style?.story){
+        // 联名只在行驶中出现。用历史轨迹绘制，之后再盖上车身，不遮挡窗户或车头。
+        const amount=Math.max(1,Math.min(trailLimit,honor?3:5));
+        jointWake(c,at=>clip.point(at,stage),t,clip.begin,clip.w,{pink:level.id>=101,amount});
+        trailLimit-=amount;
+      }else if(magic&&!style?.story)paradeTrail(c,style,clip,v,stage,t);
+      const cloudCount=pair||magic||honor?0:Math.max(0,Math.min(trailLimit,v.cap===6?5:3));
       trailLimit-=cloudCount;
       const age=t-clip.begin,tail=coachConfig.tail[v.cap];
       const fade=style&&clip.kind==='out'?1-smooth((age-tail*.5)/(tail*.5)):1-smooth((u-.70)/.30);
@@ -641,8 +650,7 @@ export function motion(c,media,view) {
         const sx=p.x-p.dx*tail/speed,sy=p.y-p.dy*tail/speed+10;
         const size=(v.cap===6?19+i*3:15+i*3)*(.6+.4*smooth(particleAge/88));
         c.save();c.globalAlpha=fade*(.96-i*.085);
-        if(style&&clip.kind==='out')skinTrail(c,style,sx,sy,size*.30,i,t);
-        else comic(c,sheet,5,sx,sy,size,size*.80);
+        comic(c,sheet,5,sx,sy,size,size*.80);
         c.restore();
       }
       if(clip.kind==='out'&&v.cap===6&&t>=clip.begin+releaseConfig.timing.latch&&u<.52) {
@@ -656,6 +664,10 @@ export function motion(c,media,view) {
         c.restore();
       }
     }
+  }
+  for(const clip of visual.transit){
+    const {x,y,rot,u,lean}=clip.point(t,stage),v=vehicle(level,clip.id);
+    const friend=view.friends?.[v.color];
     if(clip.kind==='lift'&&!reduce){
       const balloon=art(c,media,'props/balloon.webp');
       contain(c,balloon,x-23,y-82,46,66);
@@ -672,7 +684,7 @@ export function motion(c,media,view) {
     bus(c,media,v,x,y+9*near,w,h,
       {rot:docked?'right':rot,load,exclusive:true,scale:charging?1.06:1,lean:reduce||docked?0:lean,
         stretch:brake,seatLight:!reduce&&charging,crown:v.blind&&!visual.revealed.has(v.id)?0:view.streak,
-        shineAt:reduce?undefined:t,equipped,honor:view.honor,friend,keyId:carriesKey?v.keyId:undefined});
+        shineAt:reduce?undefined:t,equipped,friend,keyId:carriesKey?v.keyId:undefined});
   }
   if(!reduce)for(const rider of visual.crossing) {
     const u=clamp((t-rider.at)/(rider.end-rider.at)), {x,y}=rider.from;

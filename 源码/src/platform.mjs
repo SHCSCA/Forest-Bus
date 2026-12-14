@@ -54,6 +54,8 @@ function playClip(context,load,mediaFallback,volume,end,pan) {
     }
     media?.setVolume(volume);
   }
+  // 报站和叫声的宿主接口返回停止函数，保留它对已播及待解码片段的调音能力。
+  stop.setVolume=setMix;
   return {stop,setMix};
 }
 function framePacer(request,clock){
@@ -384,17 +386,23 @@ export function wechatHost(wx,platform,config={}) {
       receive(guardGame('share.launch',()=>wx.getLaunchOptionsSync?.()?.query)());
     },
     shareCover(key,image,fallback){
-      if(!image?.width)return fallback;
+      const draw=typeof image==='function';
+      if(!draw&&!image?.width)return fallback;
       if(lastCover?.key===key)return lastCover.path;
       return guardGame('share.cover',()=>{
         const paper=host.cacheCanvas(400,320);
         if(!paper?.toTempFilePathSync)return fallback;
-        const scale=Math.min(400/image.width,320/image.height);
-        const w=image.width*scale,h=image.height*scale;
         const ctx=paper.getContext('2d');
         ctx.fillStyle='#fbefd8';ctx.fillRect(0,0,400,320);
-        ctx.drawImage(image,(400-w)/2,(320-h)/2,w,h);
+        if(draw){
+          if(!image(ctx))return fallback;
+        }else{
+          const scale=Math.min(400/image.width,320/image.height);
+          const w=image.width*scale,h=image.height*scale;
+          ctx.drawImage(image,(400-w)/2,(320-h)/2,w,h);
+        }
         const path=paper.toTempFilePathSync({fileType:'jpg',quality:.85});
+        if(!path)return fallback;
         lastCover={key,path};return path;
       },fallback)();
     },

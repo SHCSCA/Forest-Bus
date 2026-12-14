@@ -3,15 +3,13 @@ import {clamp,width} from './layout.mjs';
 import {smooth} from './effects.mjs';
 import {drawCast,socialBeat,socialRole} from './actors.mjs';
 import {castNotes} from './station.mjs';
-import {vehicleSkin,vehicleArtwork,wearing} from './skins.mjs';
+import {vehicleSkin,vehicleArtwork} from './skins.mjs';
 import {coachEntrance,drawCoachCabin} from './coach-cabin.mjs';
 import {coachBox,coachCabin} from './coach-geometry.mjs';
 import {sugarHeart} from './coach-effects.mjs';
-import {drawLivery} from './coach-livery.mjs';
+import {drawLivery,creamFrame} from './coach-livery.mjs';
 import {bunnyFace} from './bunny.mjs';
 import {storyFace} from './story-motion.mjs';
-import {jointCrest} from './joint-crest.mjs';
-import {honorPaint} from './honor.mjs';
 import {friendLivery} from './friend-livery.mjs';
 import {speech,skin,line,oval,paper,contain,themeAtmosphere,warm,label,art,rect,badgeMark,cover} from './paint-kit.mjs';
 
@@ -187,7 +185,7 @@ function lockChain(c,shown,shownH,keyId,rattle){
   c.restore();
 }
 
-export function bus(c,media,car,x,y,w,h,{hidden=false,rot,scale=1,stretch=1,lean=0,lit=false,load,doorOpen=0,seatLight=false,exclusive=false,curtain,garage,plain=false,crown=0,shineAt,equipped,honor=0,friend=false,keyId,chainId,chainRattle=0}={}) {
+export function bus(c,media,car,x,y,w,h,{hidden=false,rot,scale=1,stretch=1,lean=0,lit=false,load,doorOpen=0,seatLight=false,exclusive=false,curtain,garage,plain=false,crown=0,shineAt,equipped,friend=false,keyId,chainId,chainRattle=0}={}) {
   const dir=rot||car.dir, atlasDir=dir==='left'?'right':dir;
   c.save();c.translate(x,y);c.rotate(lean);c.scale(scale,scale);
   if(garage!==undefined)c.translate(0,-(1-garage)*h*.55);
@@ -207,6 +205,8 @@ export function bus(c,media,car,x,y,w,h,{hidden=false,rot,scale=1,stretch=1,lean
   const rear=plate&&(friend||custom&&design.story)&&!vertical?-directions[dir][0]:0;
   const inset=rear&&!design?.bunny?10:8;
   const sprite=custom?coach:art(c,media,'vehicles/'+car.cap+'-'+atlasDir+'-'+car.color+'.webp');
+  // 复用同一份不含图标的底色图集，伙伴头像与普通款小图案互斥。
+  const cream=friend||design?.series==='trail'?creamFrame(media,sprite,car,atlasDir):null;
   const box=custom?coachBox(coach,car,dir,w,h,design.story):null;
   oval(c,0,h*.29,w*.40,h*.12,'#261d1a36');
   let shown=w*.7,shownH=h;
@@ -234,45 +234,35 @@ export function bus(c,media,car,x,y,w,h,{hidden=false,rot,scale=1,stretch=1,lean
       c.restore();
     }
     if(!vertical&&load!==undefined)drawCoachCabin(c,media,coach,box,car.color,car.cap,load,doorOpen,seatLight,false,design.story);
-  }else if(contain(c,sprite,-w/2,-h/2,w,h)) {
+  }else if(sprite?.width&&sprite.height) {
     shown=Math.min(w,h*sprite.width/sprite.height);
     shownH=Math.min(h,w*sprite.height/sprite.width);
+    contain(c,sprite,-w/2,-h/2,w,h);
+    if(cream){
+      // 原图决定所有轮廓，图集只覆盖车顶与车腰。保留原车窗，避免缩放时的亚像素采样偏差。
+      c.save();c.globalCompositeOperation='source-atop';c.beginPath();
+      c.rect(-shown/2,-shownH/2,shown,shownH*cream.roof);
+      c.rect(-shown/2,shownH*(cream.waist-.5),shown,shownH*(1-cream.waist));
+      if(car.cap===6){
+        const top=atlasDir==='right'?76:atlasDir==='up'?155:136;
+        const band=atlasDir==='right'?15:atlasDir==='up'?24:20;
+        c.rect(-shown/2,shownH*(top/sprite.height-.5),shown,shownH*band/sprite.height);
+      }
+      c.clip();
+      c.drawImage(cream.sheet,cream.x,cream.y,sprite.width,sprite.height,-shown/2,-shownH/2,shown,shownH);
+      c.restore();
+    }
     if(friend||design?.color&&!design.artwork){
-      const phase=shineAt===undefined?0:shineAt*.001+(Number(car.id)||0)*.317;
-      if(friend)friendLivery(c,car,dir,shown,shownH,shineAt,plate);
-      else drawLivery(c,design,car.cap,dir,shown,shownH,phase,plate);
+      if(friend)friendLivery(c,car,dir,shown,shownH,shineAt,Boolean(cream));
+      else drawLivery(c,car,atlasDir,shown,shownH,Boolean(cream));
       if(!vertical&&load!==undefined)drawCoachCabin(c,media,sprite,{x:-shown*.5,y:-shownH*.5,w:shown,h:shownH},
-        car.color,car.cap,load,doorOpen,seatLight,true);
+        car.color,car.cap,load,doorOpen,seatLight,true,false,cream);
     }
   }else {
     rect(c,-w*.40,-h*.44,w*.8,h*.88,8,skin[car.color].base,warm,1.3);
     rect(c,-w*.29,-h*.30,w*.58,h*.28,3,'#6b8491');
   }
   c.restore();
-  if(honor)honorPaint(c,car,dir,shown,shownH,honor,shineAt);
-  if(wearing(equipped,'crown')){
-    const dx=(friend||design?.story)&&!vertical?-directions[dir][0]*shown*(friend?.16:.09):0;
-    const down=dir==='down',tall=car.cap===6;
-    let size,y;
-    if(friend&&!vertical&&tall&&load!==undefined){
-      size=shownH*.061;y=.004;
-    }else if(friend&&down){
-      size=Math.min(shown*.129,shownH*.073);
-      y=shownH<42?.043:-.085;
-    }else if(dir==='up'&&(friend||design?.story)){
-      // 单层车贴后窗，双层车贴下层后窗，避开顶牌、蝴蝶结和尾灯。
-      size=shownH*(car.cap===2?.065:.071);
-      // 最密的七排棋盘只有约 33 像素高。随车高连续下移，避免贴住固定高度的顶牌。
-      const tight=clamp((38-shownH)/5);
-      y=tall?.107:car.cap===2?.035+.032*tight:.056+.016*tight;
-    }else{
-      size=vertical?Math.min(shown*.171,shownH*(down&&!tall?.092:.119)):Math.min(shown*.095,shownH*.138);
-      y=down?(tall?-.168:.366):vertical?(tall?.09:.122):.221;
-    }
-    c.save();c.globalCompositeOperation='source-atop';
-    jointCrest(c,media,dx,shownH*y,size,shineAt);
-    c.restore();
-  }
   if(car.cap===6&&crown>=3&&(curtain===undefined||curtain>=1)){
     const x=plate?(vertical?w*.5-11:rear?rear*(31+inset):-31):-16.5;
     const y=!plate?Math.max(-16,5-shownH*.42):vertical&&chainId?h*.5-3:(vertical?33:16)-h*.5;

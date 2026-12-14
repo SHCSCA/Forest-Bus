@@ -182,8 +182,9 @@ function collectAll(){
   delete expected.hearts.worn.blue;
   expected.skins.equippedByColor.blue='trail-blue';verify();
   g.press('close');g.press('skinColor','purple');
-  openCar(g,4);closeCar(g);g.press('close');
-  assert.equal(g.view().panel.name,'shop');
+  openCar(g,4);g.press('close');
+  assert.equal(g.view().panel.name,'shop','从装扮页预览后只需返回一次');
+  assert.equal(g.view().panel.color,'purple');
   g.press('close');g.visibility(true);
   g=launch(disk);verify();
   g.press('play');

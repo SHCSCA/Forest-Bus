@@ -148,7 +148,12 @@ for(const bank of [media,native]){
       if(artwork)assert.notEqual(original,picture);else assert.equal(original,picture);
       compare(before,after);
       checkArrow(load,car,size,id);
-      if(!artwork)checkLivery(load,car,size,id);
+      if(!artwork){
+        checkLivery(load,car,size,id);
+        load.cacheCanvas=createCanvas;
+        try{checkLivery(load,car,size,id);checkArrow(load,car,size,id);}
+        finally{delete load.cacheCanvas;}
+      }
       compare(before,body(load,car,size,{equipped,exclusive:true,load:0}));
       if(bank===native&&grid===long&&cap===6&&dir==='right'&&['red','yellow'].includes(color))
         console.log(series,color,'6-seat width × height',after[2]-after[0],after[3]-after[1]);
@@ -171,7 +176,7 @@ function compare(before,after){
 console.log('Car body comparisons',checked,'maximum logical edge error',maxError,'max raster edge delta @2x',maxRasterError);
 console.log('Rendered plate directions',arrows,'identical livery outlines',silhouettes,'minimum paint coverage',minCoverage);
 assert.ok(maxRasterError<=1,'Rendered body edge moved by over one physical pixel at 2x');
-assert.deepEqual([checked,arrows,silhouettes],[1800,720,240]);
+assert.deepEqual([checked,arrows,silhouettes],[1800,960,480]);
 {
   const game=surface({profile:{next:33}});game.tick(2100);game.tap('play');game.tick(50);
   for(const hand of [null,{id:1}]){
@@ -186,7 +191,7 @@ assert.deepEqual([checked,arrows,silhouettes],[1800,720,240]);
 
 if(output){
   const load=k=>native.get(k)??media.get(k);
-  const columns=['原车','林间邮班','奶油童话'];
+  const columns=['原车','奶油日常','奶油童话'];
   const colors=Object.keys(equipped);
   for(const dir of dirs){
     const pitch=['left','right'].includes(dir)?88:141;
@@ -230,7 +235,7 @@ if(output){
       const rowH=40+Math.ceil(view.stage.dock-view.stage.yardTop)-5;
       const sheet=createCanvas(1500,rowH*4),g=sheet.getContext('2d');
       g.scale(2,2);g.fillStyle='#fff5df';g.fillRect(0,0,750,rowH*2);
-      const variants=[['原车',{}],['奶油甜品屋',equipped],['林间邮班',slots('trail')],['星夜巡游',slots('night')]];
+      const variants=[['原车',{}],['奶油甜品屋',equipped],['奶油日常',slots('trail')],['奶油童话',slots('night')]];
       for(const [i,[title,equippedByColor]] of variants.entries()){
         const profile={...view.profile,skins:{...view.profile.skins,equippedByColor}};
         g.save();g.translate((i%2)*375,Math.floor(i/2)*rowH);

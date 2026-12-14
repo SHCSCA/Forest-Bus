@@ -4,9 +4,12 @@ import {label,skin,rect,round,line,oval,pictogram,cover,art} from './paint-kit.m
 import {bookHeader,bookButton,ink,inkSoft,leaf,hairline} from './book-ui.mjs';
 import {actor,bus} from './paint-sprites.mjs';
 import {castNotes} from './station.mjs';
-import {growthView} from './growth-model.mjs';
+import {growthView,partnerCarNames} from './growth-model.mjs';
 import {weeklyTrip} from './growth-trips.mjs';
-import {honorPin} from './honor.mjs';
+import {honorPin,honorTrail} from './honor.mjs';
+import {collectorTrail} from './collector-trail.mjs';
+import {vehicleSkin,wearing} from './skins.mjs';
+import {jointWake} from './joint-crest.mjs';
 import {keepsakeIcon} from './keepsake.mjs';
 import {chapters} from './core.mjs';
 
@@ -71,9 +74,9 @@ function portrait(c,media,i,color,x,y,selected){
 function bottom(c,v,y,text,action,value){
   bookButton(c,v,text,24,y,327,44,action,value);
 }
-const cars=['枫糖野餐车','云朵咖啡车','蜂蜜邮差车','柚香温泉车','月光书屋车'];
+const cars=partnerCarNames;
 const rewards=['车票 ×20','撤回券','洗牌券','磁铁券','泊位券'];
-const goals=['主线通车','收集星星','答对解谜题','收集彩色车皮','同色进阶答对'];
+const goals=['主线通车','收集星星','答对解谜题','收集常规车皮','同色进阶答对'];
 function rewardIcon(c,j,x,y,size){
   if(j)return supplyIcon(c,['','undo','shuffle','magnet','bay'][j],x,y,size);
   c.save();c.translate(x,y);c.rotate(-.24);c.scale(size/40,size/40);
@@ -85,7 +88,7 @@ function rewardIcon(c,j,x,y,size){
 }
 function skinBus(c,media,v,a,x,y,w,h,cap=4,dir='right',detail=false){
   bus(c,media,{color:a.color,cap,dir},x,y,w,h,{friend:true,plain:true,
-    equipped:detail?v.profile.skins.equippedByColor:null,honor:detail?v.honor:0,shineAt:v.reduce?undefined:v.t});
+    equipped:detail?v.profile.skins.equippedByColor:null,shineAt:v.reduce?undefined:v.t});
 }
 function friends(c,media,v,g,y,end,foot){
   const {panel:p,hitboxes:h}=v,i=p.friend,a=g.partners[i],full=a.level===a.max;
@@ -125,7 +128,7 @@ function friends(c,media,v,g,y,end,foot){
   const sy=row+rowH*.822;
   skinBus(c,media,v,a,79,sy,86,Math.min(55,rowH*.26));
   label(c,cars[i],132,sy-9,14,ink,{bold:true,max:107});
-  label(c,a.skinOn?'已穿戴':a.skinOwned?'查看专属车皮':'5 心专属 · 预览',132,sy+11,11.5,leaf);
+  label(c,a.skinOn?'已穿戴':a.skinOwned?'查看专属车皮':full?'满心 · 待领取':'5 心专属 · 预览',132,sy+11,11.5,leaf);
   h.push({x:22,y:row+rowH*.67,w:212,h:rowH*.33,action:'friendCar',value:i});
   line(c,236,sy-18,236,sy+18,hairline);
   keepsakeIcon(c,i,292,sy-9,Math.min(36,rowH*.17));
@@ -169,6 +172,7 @@ function friendCar(c,media,v,g,y,end,foot){
   label(c,a.skinOwned?(a.skinOn?'已穿戴 · 卸下后恢复之前的车皮':'穿戴后会替换同色车辆的外观'):goals[i]+'  '+a.value+' / '+a.goals[4]+' '+a.unit,187.5,y+h*.881,14,ink,center);
   if(a.skinOwned)bottom(c,v,foot,a.skinOn?'卸下专属车皮':'穿上'+cars[i],'friendWear',a.color);
   else if(a.level===5)bottom(c,v,foot,'领取奖励和专属车皮','heartClaim',a.color);
+  else if(v.panel.shopDetail)bottom(c,v,foot,'去看'+a.name+'的好感进度','growthTab',0);
   else bottom(c,v,foot,'返回伙伴页','close',null);
 }
 function present(c,media,v,g,y,end,foot){
@@ -198,7 +202,7 @@ function weekly(c,media,v,g,y,end,foot){
   oval(c,187.5,base,119,6,'#b7996933');
   actor(c,media,color,270,base,ht,castNotes[color].poses[1],true);
   bus(c,media,{color,cap:4,dir:'right'},153,base-ht*.315,180,ht*.66,
-    {friend:v.friends?.[color],equipped:v.profile.skins.equippedByColor,plain:true,shineAt:v.reduce?undefined:v.t,honor:Math.max(1,g.honorLevel)});
+    {friend:v.friends?.[color],equipped:v.profile.skins.equippedByColor,plain:true,shineAt:v.reduce?undefined:v.t});
   sheet(c,row,rowH);
   label(c,a.task,187.5,row+rowH*.14,14.5,ink,{...center,max:302});
   const cy=row+rowH*.36;
@@ -216,7 +220,9 @@ function weekly(c,media,v,g,y,end,foot){
   const prize=g.honors.find(h=>!h.done)??g.honors[2],cy2=row+rowH*.819;
   honorPin(c,73,cy2,13,1+g.honors.indexOf(prize),v.reduce?undefined:v.t);
   label(c,a.done?'本周印章已收好':'完成三次，收获一枚周章',115,cy2-10,14,ink,{bold:true});
-  label(c,'累计 '+g.stamps+' 枚  ·  '+(prize.done?'已集齐三款荣誉车衣':prize.target+' 枚解锁'+prize.name),115,cy2+12,12,inkSoft);
+  label(c,'累计 '+g.stamps+' 枚  ·  '+(prize.done?'已集齐三款发车特效':prize.target+' 枚解锁'+prize.name),115,cy2+12,12,inkSoft);
+  label(c,'›',320,cy2,23,leaf,center);
+  v.hitboxes.push({x:24,y:row+rowH*.65,w:327,h:rowH*.35,action:'growthTab',value:3});
   const route=weeklyTrip(v.profile,a);
   bottom(c,v,foot,route.label,route.action,route.value);
 }
@@ -278,11 +284,20 @@ function honor(c,media,v,g,y,end,foot){
   const height=end-y,listH=Math.min(236,height*.434),top=end-listH,hero=top-y;
   const color=g.partners[v.panel.friend].color;
   label(c,chosen.name,187.5,y+hero*.126,21,ink,{...center,serif:true});
-  label(c,(chosen.done?'已获得':'试穿中')+'  ·  五色通用，可叠穿',187.5,y+hero*.126+26,12,inkSoft,{align:'center'});
-  const cy=y+hero*.54,carH=Math.min(hero*.526,160);
-  oval(c,187.5,cy+carH*.43,carH*.86,carH*.078,'#c6af8138');
-  bus(c,media,{color,cap:4,dir:'right'},187.5,cy,273,carH,
-    {plain:true,friend:v.friends?.[color],equipped:v.profile.skins.equippedByColor,shineAt:t,honor:tier});
+  label(c,v.reduce?'已开启减少动态，发车特效暂停显示':'满载发车时出现 · 五色通用',187.5,y+hero*.126+26,12,inkSoft,{align:'center'});
+  const equipped=v.profile.skins.equippedByColor,pair=wearing(equipped,'crown');
+  const collector=!v.reduce&&!v.friends?.[color]&&vehicleSkin(equipped,color)?.story;
+  const cy=y+hero*.56,carH=Math.min(hero*.47,collector?72:104),w=carH*1.8;
+  const now=(t??0)+1400,cx=v.reduce?187.5:(collector?269:224)+5*Math.sin(now*.0027);
+  const track=at=>({x:cx-(now-at)*w*(collector?.00153:.00057),y:cy+(collector?0:carH*.13),dx:1,dy:0});
+  oval(c,cx,cy+carH*.43,w*.47,carH*.075,'#c6af8138');
+  if(collector)collectorTrail(c,color,track,now,0,w,{preview:true,pair,tier});
+  else if(!v.reduce){
+    honorTrail(c,track,now,0,w,tier,{joint:pair});
+    if(pair)jointWake(c,track,now,0,w,{amount:3});
+  }
+  bus(c,media,{color,cap:4,dir:'right'},cx,cy,w,carH,
+    {plain:true,friend:v.friends?.[color],equipped:v.profile.skins.equippedByColor,shineAt:t});
   g.partners.forEach((p,j)=>{
     const x=85.5+j*51,cy=top-hero*.105,on=p.color===color;
     if(on){oval(c,x,cy,15.7,15.7,skin[p.color].line);oval(c,x,cy,14,14,'#fffefa');}
@@ -298,14 +313,14 @@ function honor(c,media,v,g,y,end,foot){
     if(on)rect(c,20,cy-12,4,24,2,leaf);
     honorPin(c,66,cy,Math.min(13,pitch*.211),i+1,t);
     label(c,a.name,111,cy,15,on?leaf:ink,{bold:on});
-    const status=a.done?(i+1===g.wornTier?'穿戴中':'已获得'):g.stamps+' / '+a.target+' 枚周章';
+    const status=a.done?(i+1===g.wornTier?'已开启':'已获得'):g.stamps+' / '+a.target+' 枚周章';
     label(c,status,335,cy,12.6,a.done?leaf:inkSoft,{align:'right',bold:on});
     v.hitboxes.push({x:20,y:row,w:335,h:pitch,action:'honorTier',value:i+1});
   });
-  if(chosen.done)bottom(c,v,foot,(tier===g.wornTier?'卸下':'穿戴')+' · '+chosen.name,'honorWear');
+  if(chosen.done)bottom(c,v,foot,(tier===g.wornTier?'关闭':'开启')+' · '+chosen.name,'honorWear');
   else bottom(c,v,foot,'去做周任务','growthTab',1);
 }
-const tabs=[['伙伴',0],['周主题',1],['纪念册',2],['荣誉车衣',3]];
+const tabs=[['伙伴',0],['周主题',1],['纪念册',2],['荣誉特效',3]];
 export function growthPage(c,media,v){
   const g=growthView(v.profile),tab=v.panel.tab;
   const top=bookHeader(c,v,'车站成长簿',tabs,'growthTab',tab);

@@ -57,7 +57,8 @@ export function drawTutorialLayer(c,v){
   const step=v.guide,fade=v.visual.spotFade;
   if(fade&&!v.reduce&&v.t-fade.at<releaseConfig.timing.spotFade){spotlight(c,v,fade.guide,1-(v.t-fade.at)/releaseConfig.timing.spotFade);return;}
   if(!step){
-    if(v.level.id>3&&v.state.moves<2&&v.level.cue&&!v.visual.mechanicHint){
+    if(v.level.id>3&&v.state.moves<2&&v.level.cue&&!v.visual.mechanicHint&&
+       !v.visual.transit.some(clip=>clip.kind==='out')&&!v.visual.unlockedKeys?.size){
       label(c,v.level.cue,187.5,v.stage.yardTop+6,9,'#59442e',{...center,max:338});
     }
     return;

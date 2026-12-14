@@ -22,11 +22,12 @@ c.drawImage=(img,...args)=>{
   paintImage(img,...args);
 };
 for(const d of busSkins.filter(s=>s.series==='dessert'||s.id==='crown')){
-  const sprite=load(d.color?vehicleArtwork(d,4,'right'):'vehicles/story/joint.webp');
+  const sprite=load(d.color?vehicleArtwork(d,4,'right'):'vehicles/story/green.webp');
   assert.ok(sprite);
   function thumb(t){
     drawn.length=0;
     const frame=render(()=>drawSkinArtwork(c,load,d,0,0,88,78,t));
+    assert.ok(!drawn.some(([img])=>img===load('vehicles/story/joint.webp')),'旧联名章已从预览移除');
     const entry=drawn.find(([img])=>img===sprite);
     assert.ok(entry,d.name+' 小图缺少实局素材');
     return [frame,entry[1]];

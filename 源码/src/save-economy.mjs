@@ -83,6 +83,22 @@ function friendship(p,{kind,color,on}){
 export function applySaveEvent(p,op,count=releaseConfig.totalStops) {
   resetHeartReady(p);
   switch(op.kind) {
+    case 'handGift': {
+      // 今日答对后可任选一份。分享卡片只传题号，不能作为领奖凭证。
+      if(!Number.isSafeInteger(op.at)||op.at<0||op.at>4102444799999||
+         !validDay(op.day)||op.day!==dayKey(op.at)||!validOneHand(op.id)||!p.oneHand.includes(op.id))return refused;
+      if(p.giftDay&&p.giftDay>=op.day)return already;
+      if(op.item==='coffee'){
+        const change=changeEnergy(p.energy,'thanks',op.at);
+        if(!change.ok)return refused;
+        p.energy=change.value;
+      }else{
+        if(!['undo','bay'].includes(op.item)||p.supplies[op.item]>=10000)return refused;
+        p.supplies[op.item]++;
+      }
+      p.giftDay=op.day;
+      return accepted;
+    }
     case 'dailyPause': {
       if(op.clear){
         if(p.dailyPause?.day!==op.clear)return already;
