@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {area,bayPos,parkPos} from '../src/board-layout.mjs';
+import {area,bayPos,parkPos,parkSize} from '../src/board-layout.mjs';
 import {makeStage,mapEnd} from '../src/layout.mjs';
 import {dispatch,initial,legal} from '../src/core.mjs';
 import {yard} from '../src/paint-yard.mjs';
@@ -51,7 +51,8 @@ import {surface,deck,media,root,voiceText,voiceDurations,settled,debounce,create
 
 // 按实际操作确认乘客叫声与报站各走自己的声道。
 for(const kind of ['web','wechat']){
-  const sound=surface({kind,profile:{next:7,cleared:[1,2,3,4,5,6]}});
+  // 首页首触即有配乐，关掉独立音乐声道后检查是否误叠加了点击音效。
+  const sound=surface({kind,snapshot:{schema:3,progress:{next:7,cleared:[1,2,3,4,5,6]},audio:{music:false}}});
   sound.tick(1510);
   const tapStart=sound.trace.length;
   const blue=sound.target('homeRider','blue'),worldButton=sound.target('worldPanel');
@@ -327,11 +328,24 @@ decorated.tap('toggle','reduce');
 assert.deepEqual(decorated.memory.get('preferences'),{haptics:false,reduce:true,voiceStyle:'human'});
 
 // 回放手机第七站存档，直接核对车身绘制，避免只验证到连胜计数。
-function countCrownPixels(game,{x,y},rgb,height=62) {
-  const {stage}=game.view();
+function countCrownPixels(game,{x,y},rgb,car) {
+  const {stage,level}=game.view();
   const ctx=game.host.canvas.getContext('2d');
-  const region=ctx.getImageData(Math.round(stage.x+(x-28)*stage.scale),Math.round((y-height)*stage.scale),
-    Math.ceil(32*stage.scale),Math.ceil((height-4)*stage.scale)).data;
+  // 行进和靠站的金冠在左上角。停车场的金冠紧贴方向牌左侧，竖车改在右侧避开顶牌和铁链。
+  let left=x-28,top=y-62,width=32,height=58;
+  if(car){
+    const {w,h}=parkSize(area(level,stage),car);
+    if(car.cap===6){
+      const vertical=car.dir==='up'||car.dir==='down';
+      left=x+(vertical?w*.5-11:-31)-11;
+      top=y+(vertical&&car.lockKey?h*.5-3:(vertical?33:16)-h*.5)-15;
+      width=22;height=17;
+    }else{
+      left=x-w/2;top=y-h/2;width=w;height=h;
+    }
+  }
+  const region=ctx.getImageData(Math.round(stage.x+left*stage.scale),Math.round(stage.y+top*stage.scale),
+    Math.ceil(width*stage.scale),Math.ceil(height*stage.scale)).data;
   let count=0;
   for(let i=0;i<region.length;i+=4)
     if(region[i]===rgb[0]&&region[i+1]===rgb[1]&&region[i+2]===rgb[2])count++;
@@ -345,7 +359,7 @@ for(const streak of [2,3,5,6]){
   assert.equal(level.id,7);
   const gold=streak===3?[240,179,72]:[255,207,82];
   for(const car of level.vehicles.filter(it=>initialTargets.has(it.id))){
-    const count=countCrownPixels(game,parkPos(level,car,stage),gold);
+    const count=countCrownPixels(game,parkPos(level,car,stage),gold,car);
     const crowned=streak>=3&&car.cap===6&&(!car.blind||game.view().visual.revealed.has(car.id));
     assert.ok(crowned?count>=4:count===0,'Car '+car.id+' crown pixels '+count+' at streak '+streak);
   }
@@ -363,6 +377,22 @@ for(const streak of [2,3,5,6]){
   const slot=game.view().visual.bays.findIndex(it=>it?.id===id);
   assert.ok(countCrownPixels(game,bayPos(slot,stage),gold)>=4,'Crown is visible beside the occupancy meter');
   game.photo('20-streak-bay');
+}
+
+// 密集棋盘的竖向甜品车，检查普通、铁链和未揭帆布三种状态。
+{
+  const game=surface({profile:{next:200,streak:5,skins:{
+    unlocked:['oak','lotus','lights'],equippedByColor:{blue:'oak',green:'lotus',purple:'lights'}}}});
+  game.tick(1510);game.tap('play');
+  if(game.view().panel?.name==='story')game.tap('skip');
+  game.tick(100);
+  const {level,stage,visual}=game.view();
+  assert.equal(level.id,200);
+  for(const car of level.vehicles.filter(v=>v.cap===6)){
+    const count=countCrownPixels(game,parkPos(level,car,stage),[255,207,82],car);
+    const hidden=car.blind&&!visual.revealed.has(car.id);
+    assert.ok(hidden?count===0:count>=4,'Vertical car '+car.id+' crown pixels '+count);
+  }
 }
 
 // 用 6×7 棋盘检查隐藏六座车、普通车和 4/6 乘员读数。

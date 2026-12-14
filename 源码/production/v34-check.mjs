@@ -81,10 +81,13 @@ assert.equal(latest.sourceSha256,'2fc6bce85509b688a2023fd68e30a2bd39589d1800c8e9
 const legacy=new Map([[key,structuredClone(latest.snapshot)]]);
 const memory={get:name=>legacy.get(name),set:(name,value)=>legacy.set(name,structuredClone(value))};
 const upgraded=createSaveSession(memory,total);
-const {placedDecor,lakeParasol,lakeBlossom,skins,recommend,...legacyProgress}=upgraded.disk.progress;
+const {placedDecor,lakeParasol,lakeBlossom,skins,recommend,slips,oneHand,...legacyProgress}=upgraded.disk.progress;
+assert.deepEqual(oneHand,[],'旧存档没有一手挑战答题记录');
+assert.deepEqual(slips,[],'旧存档不预发建议票');
 assert.deepEqual(recommend,{done:false,lastPromptAt:0,lastPromptClears:0,promptCount:0});
 const legacySkins=latest.snapshot.progress.skins;
-assert.deepEqual(skins,{unlocked:legacySkins.unlocked,equippedByColor:{yellow:'candy'}},'旧车皮权益和已穿戴的车身应一并恢复');
+assert.deepEqual(skins,{unlocked:[...legacySkins.unlocked,'trail-red','trail-blue','trail-yellow','trail-green','trail-purple'],
+  equippedByColor:{yellow:'candy'}},'保留旧车皮权益和穿戴，按旧通关记录补齐邮班车');
 assert.deepEqual({...upgraded.disk,progress:{...legacyProgress,skins:legacySkins}},latest.snapshot,
   'unrelated 3.4.1 fields survive migration');
 assert.deepEqual(new Set(placedDecor),new Set([27,12,3]),'only owned decorations are placed by default');
@@ -316,6 +319,8 @@ async function checkBuild(project){
   const daily=run({schema:3,progress:{}});
   daily.tick(1500);
   daily.tap('daily');
+  assert.equal(daily.game.view().panel.name,'dailyIntro');
+  daily.tap('dailyStart');
   assert.equal(daily.game.view().timer.remaining,roundMs,'daily dispatch is timed for new players too');
 
   const practice=run({schema:3,progress:{next:15,energy:{count:0,updatedAt:Date.now(),infiniteUntil:0}}});

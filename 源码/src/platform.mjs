@@ -1,4 +1,4 @@
-import {createGameClub,createRecommendation,wechatRanks} from './wechat-services.mjs';
+import {createGameClub,createFeedbackEntry,createRecommendation,wechatRanks} from './wechat-services.mjs';
 import {createWechatPrivacy} from './wechat-privacy.mjs';
 import {guardGame,logGameError,reportFailure} from './diagnostics.mjs';
 import {releaseConfig,wechatAssetPack,wechatAssetPath} from './release-config.mjs';
@@ -190,7 +190,13 @@ export function webHost(canvas,media) {
       try {win.navigator?.vibrate?.(kind==='medium'?24:9);}catch(error){logGameError('device.vibrate',error);}
     },
     keyboard(fn) {win.addEventListener('keydown',event=>fn(event.key));},
-    readSaveKey(key){return JSON.parse(win.localStorage.getItem(locale(key))||'null');},
+    readSaveKey(key){
+      const text=win.localStorage.getItem(locale(key));
+      if(text==null)return null;
+      const snapshot=key.startsWith(releaseConfig.snapshotKey);
+      try{return JSON.parse(text)??(snapshot?text:null);}
+      catch(error){if(snapshot)return text;throw error;}
+    },
     get(key){try{return this.readSaveKey(key);}catch(error){logGameError('storage.read',error,{key});return null;}},
     set(key,value){try{win.localStorage.setItem(locale(key),JSON.stringify(value));return true;}catch(error){logGameError('storage.write',error,{key});return false;}},
     quiet() {return win.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;},
@@ -330,10 +336,17 @@ export function wechatHost(wx,platform,config={}) {
       try {wx.vibrateShort?.({type:kind,fail:failed})?.catch?.(failed);}catch(error){failed(error);}
     },
     keyboard(){},
-    readSaveKey(key){return wx.getStorageSync(prefix+key)||null;},
+    readSaveKey(key){
+      const name=prefix+key,value=wx.getStorageSync(name);
+      if(value!==''&&value!=null)return value;
+      if((key===releaseConfig.snapshotKey||key===releaseConfig.snapshotKey+'-backup'||key==='progress')&&
+        wx.getStorageInfoSync?.()?.keys?.includes(name))throw Error('本机存档未能读取');
+      return null;
+    },
     get(key){try{return this.readSaveKey(key);}catch(error){logGameError('storage.read',error,{key});return null;}},
     set(key,value){try{wx.setStorageSync(prefix+key,value);return true;}catch(error){logGameError('storage.write',error,{key});return false;}},
     quiet(){return false;},
+    audioBlocked(){return adActive||hidden;},
     audioContext(){audio=audio||wx.createWebAudioContext?.();return audio;},
     sample(key){return fs&&audio?decode('foley/'+key):null;},
     actionClip:nativeClip,
@@ -344,6 +357,7 @@ export function wechatHost(wx,platform,config={}) {
     reward:()=>rewards ? withAd(rewards.show) : Promise.resolve(false),
     interstitial:()=>interstitialUnit && wx.createInterstitialAd ? withAd(()=>showInterstitial(wx,interstitialUnit)) : Promise.resolve(false),
     gameClub:createGameClub(wx),
+    feedbackButton:createFeedbackEntry(wx),
     recommend:createRecommendation(wx),
     privacy:createWechatPrivacy(wx),
     ...(config.friendRanking === true ? wechatRanks(wx) : {

@@ -30,7 +30,7 @@ async function check() {
     const signature = key.endsWith('.png') ? '89504e470d0a1a0a' : 'ffd8ff';
     assert.equal(bytes.subarray(0, signature.length / 2).toString('hex'), signature, key);
     const [native, original] = await Promise.all([loadImage(bytes), loadImage(await fs.readFile(path.join(sourceRoot, name)))]);
-    if(key.includes('/coaches/')){
+    if(key.includes('/coaches/')||key.includes('/vehicles/bunny/')||key.includes('/vehicles/story/')){
       assert.ok(native.width<=original.width&&native.height<=original.height,key);
       assert.ok(Math.max(native.width,native.height)>=72,'微信车皮实际像素不足：'+key);
       assert.ok(Math.abs(native.width-original.width*native.height/original.height)<1.5,key);

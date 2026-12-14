@@ -6,7 +6,8 @@ import {releaseConfig} from './release-config.mjs';
 import {blueprintCount,landmarkReady,stationEffects,worldAvailable} from './station.mjs';
 import {decorAtStation,equippedInSlot,stationDecorPlace} from './station-decor.mjs';
 import {changeEnergy,coffeePrice} from './energy.mjs';
-import {findSkin,setWorn,skinStatus} from './skins.mjs';
+import {findSkin,setWorn,skinStatus,validOneHand} from './skins.mjs';
+import {growthView,recordWeek,resetHeartReady,wearHonor} from './growth-model.mjs';
 
 const memoryStops=new Set(memories.map(item=>item[0]));
 const bossSet=new Set(bossStops);
@@ -55,8 +56,59 @@ function placeDecoration(profile,place,on){
   profile.placedDecor=on&&!(place.id===2&&place.world===1)?[...remaining,place.id]:remaining;
 }
 
+function friendship(p,{kind,color,on}){
+  const row=growthView(p).partners.find(a=>a.color===color);
+  if(!row?.level)return refused;
+  if(kind==='friendWear'){
+    if(!row.skinOwned||typeof on!=='boolean')return refused;
+    if(row.skinOn===on)return already;
+    if(on)p.hearts.worn[color]=true;
+    else delete p.hearts.worn[color];
+    return accepted;
+  }
+  if(!row.claimable)return already;
+  // 一次领齐这个伙伴的所有待领奖励。任一格装不下，保留整批到下次领取。
+  const {claimed,level}=row,reward=claimed?0:20;
+  const tools=['undo','shuffle','magnet','bay'].slice(Math.max(0,claimed-1),level-1);
+  const item=p.tickets+reward>10000000?'tickets':tools.find(k=>p.supplies[k]>=10000);
+  if(item)return {ok:false,full:true,item};
+  p.tickets+=reward;
+  for(const key of tools)p.supplies[key]++;
+  p.hearts??={claimed:{},worn:{}};
+  p.hearts.claimed[color]=level;
+  return {ok:true,from:claimed+1,to:level,count:row.claimable,reward,skin:level===5};
+}
+
 export function applySaveEvent(p,op,count=releaseConfig.totalStops) {
+  resetHeartReady(p);
   switch(op.kind) {
+    case 'heartClaim':case 'friendWear':return friendship(p,op);
+    case 'honor':return wearHonor(p,op.on,op.tier);
+    case 'weekReplay':return recordWeek(p,op,{ok:true,reward:0});
+    case 'oneHand': {
+      if(!validOneHand(op.id))return refused;
+      if(p.oneHand.includes(op.id))return recordWeek(p,op,{...already,unlocked:[]});
+      p.oneHand.push(op.id);
+      p.oneHand.sort((a,b)=>a-b);
+      return recordWeek(p,op,{ok:true,unlocked:unlockEarnedSkins(p)});
+    }
+    case 'slips': {
+      if(p.slips.length)return already;
+      // 三张互相独立的建议票。游戏不记录反馈正文，也不接入用户身份。
+      for(let i=0;i<3;i++)p.slips.push(100000+300000*i+Math.floor(Math.random()*300000));
+      return accepted;
+    }
+    case 'receipt': {
+      if(typeof op.code!=='string'||!/^[1-9]\d{5}$/.test(op.code)||!Number.isSafeInteger(op.at)||op.at<0)return refused;
+      // 仅用于单机小额答谢。回执匹配本机的一张票，负号标记已兑现。
+      const n=100000+((Number(op.code)-100000)*72137+13579)%900000;
+      const i=p.slips.indexOf(n);
+      if(i<0)return p.slips.includes(-n)?already:refused;
+      const next=changeEnergy(p.energy,'thanks',op.at);
+      if(!next.ok)return {ok:false,full:true};
+      p.slips[i]=-n;p.energy=next.value;
+      return accepted;
+    }
     case 'recommendPrompt': {
       const rec=p.recommend;
       if(rec.done||rec.promptCount>=3||!bounded(op.at,Number.MAX_SAFE_INTEGER)||
@@ -70,7 +122,7 @@ export function applySaveEvent(p,op,count=releaseConfig.totalStops) {
       if(p.recommend.done)return already;
       p.recommend.done=true;
       return accepted;
-    case 'win': case 'daily': return finish(p,op,count);
+    case 'win': case 'daily': return recordWeek(p,op,finish(p,op,count));
     case 'memory': {
       if(!memoryStops.has(op.id)||!p.cleared.includes(op.id))return refused;
       if(p.memories.includes(op.id))return already;
@@ -162,7 +214,7 @@ export function applySaveEvent(p,op,count=releaseConfig.totalStops) {
       return accepted;
     }
     case 'energy': {
-      if(!Number.isSafeInteger(op.at)||op.at<0||(op.mode==='buy'&&p.tickets<coffeePrice))return refused;
+      if(op.mode==='thanks'||!Number.isSafeInteger(op.at)||op.at<0||(op.mode==='buy'&&p.tickets<coffeePrice))return refused;
       const result=changeEnergy(p.energy,op.mode,op.at);
       if(!result.ok)return refused;
       if(op.mode==='buy')p.tickets-=coffeePrice;

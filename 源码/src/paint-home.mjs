@@ -13,6 +13,7 @@ import {totalStars} from './journey.mjs';
 import {homeHud,tourHud} from './home-hud.mjs';
 import {worldArtLayout} from './world-art-layout.mjs';
 import {homeActorLayers} from './paint-sprites.mjs';
+import {flowerBoat} from './flower-boat.mjs';
 
 function drawHomeCast(c,media,v,world) {
   const spots=worldArtLayout[v.profile.activeWorld===2?1:0];
@@ -138,6 +139,7 @@ export function home(c,media,view) {
     for(let i=firstBox;i<scene.hitboxes.length;i++)scene.hitboxes[i].y+=world.top;
   }
   if(view.posterMode)return;
+  if(portrait&&!nonInteractive&&!view.decorVisit)flowerBoat(c,view,world);
   if(view.homeShowcase)tourHud(c,view);
   else {
     homeHud(c,view,spec.id);

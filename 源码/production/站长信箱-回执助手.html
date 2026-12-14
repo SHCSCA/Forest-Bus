@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>站长信箱 · 回执助手 | 森林巴士站</title>
+<style>
+  *{box-sizing:border-box}
+  :root{color-scheme:light;--green:#215c48;--ink:#44362a;--muted:#776652;--line:#dbc9aa}
+  body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:28px 16px;color:var(--ink);
+    background:radial-gradient(ellipse at 50% 5%,#fffae9,transparent 70%),#eee4ce;
+    font:15px/1.65 "PingFang SC","Microsoft YaHei",sans-serif}
+  main{width:min(100%,570px);min-width:0;background:#fffbef;border:1px solid #cdb48e;border-radius:24px;
+    box-shadow:0 4px 0 #dfc8a3,0 15px 36px #6e4e2919;overflow:hidden}
+  header{position:relative;background:linear-gradient(130deg,#195441,#366d52);padding:23px 30px 24px;color:#fff7df;isolation:isolate}
+  header svg{position:absolute;right:0;bottom:0;width:48%;max-height:100%;z-index:-1}
+  header p{color:#fae2a6;font-size:13px;letter-spacing:.13em;font-weight:600}
+  h1,p{margin:0}
+  h1{margin-top:4px;font-size:28px;letter-spacing:.06em;line-height:1.4}
+  .sheet{padding:23px 30px 20px}
+  .heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  label,.caption{font-size:14px;font-weight:700}
+  button,input{font:inherit;color:inherit}
+  button{border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+  :focus-visible{outline:3px solid #b66d25;outline-offset:3px}
+  #clear{background:none;padding:2px 0 2px 16px;color:var(--green);font-size:14px}
+  #clear:hover{text-decoration:underline}
+  input,output{font:700 31px/1.2 Consolas,"Courier New",monospace;letter-spacing:.15em}
+  input{display:block;background:#fffef8;border:1px solid #ae9978;border-radius:11px;padding:11px 16px;width:100%;margin-top:7px;caret-color:var(--green)}
+  input::placeholder{font:400 16px "Microsoft YaHei",sans-serif;letter-spacing:.02em;color:#92846f}
+  input[aria-invalid=true]{border-color:#a43722}
+  #hint,#status{font-size:13px;color:var(--muted)}
+  #hint{margin-top:6px;min-height:22px}
+  #hint.error{color:#a43722}
+  .stub{margin:17px 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff5dc}
+  .stamp{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--green);padding:13px 20px}
+  .letter{background:#fffdf6;border-top:1px dashed #ceb58d;padding:15px 20px 18px}
+  #reply{margin-top:5px;white-space:pre-line;min-height:4.95em;overflow-wrap:anywhere;user-select:all}
+  #reply:empty::before{content:"输入建议票号后，这里会显示可复制的回复。";color:var(--muted)}
+  #copy{width:100%;padding:11px 14px;background:var(--green);color:#fff9e7;border-radius:12px;font-weight:700;font-size:16px;box-shadow:0 3px #17412e}
+  #copy:hover:enabled{background:#2a7157}
+  #copy:active:enabled{transform:translateY(2px);box-shadow:none}
+  #copy:disabled{cursor:default;background:#e5e7d9;color:#697568;box-shadow:0 2px #ced2be}
+  #status{text-align:center;margin:10px 0 0}
+  footer{border-top:1px solid #e6d7bb;padding:15px 30px 17px;background:#fbf1d9;font-size:13px;color:#69573e}
+  @media(max-width:480px){
+    body{padding:12px}
+    header{padding:20px}
+    h1{font-size:24px}
+    .sheet{padding:18px 18px 15px}
+    .letter,.stamp,footer{padding:13px 16px}
+    input,output{font-size:26px}
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p>森林巴士站 · 站长信箱</p>
+    <h1>回执助手</h1>
+    <svg viewBox="0 0 270 108" fill="none" aria-hidden="true">
+      <circle cx="195" cy="64" r="41" fill="#f8ce70"/>
+      <path d="M5 108Q56 54 142 79T270 55V108" fill="#71a578"/>
+      <path d="M24 108Q88 95 158 77T270 86V108" fill="#528968"/>
+      <path d="M0 108Q117 80 270 99V108" fill="#b0bd7d"/>
+      <g fill="#214d3e">
+        <defs><path id="pine" d="M0 0l-11 22h5l-9 16h8l-11 19h15v12h6V57h15L7 38h8L6 22h5Z"/></defs>
+        <use href="#pine" x="239" y="28"/><use href="#pine" x="264" y="19"/>
+        <use href="#pine" x="83" y="32"/><use href="#pine" transform="translate(55 60) scale(.65)"/>
+      </g>
+      <use href="#pine" fill="#36634d" transform="translate(215 46) scale(.76)"/>
+      <g stroke="#503f2d" stroke-width="2" stroke-linejoin="round">
+        <path d="M104 51Q104 42 114 42H181Q193 42 194 54L197 80Q198 88 191 88H110Q104 88 104 82Z" fill="#ffe5a7"/>
+        <path d="M104 70H196L197 82Q197 88 191 88H110Q104 88 104 82Z" fill="#e7a84b"/>
+        <path d="M112 51h17v14h-17zm23 0h17v14h-17zm23 0h11v28h-11zm17 0h18l2 16h-20Z" fill="#93bca8"/>
+        <path d="M99 82h14m74 0h14" stroke-linecap="round" stroke-width="5"/>
+        <circle cx="124" cy="87" r="9" fill="#594431"/><circle cx="178" cy="87" r="9" fill="#594431"/>
+        <circle cx="124" cy="87" r="4" fill="#ffedc0"/><circle cx="178" cy="87" r="4" fill="#ffedc0"/>
+        <path d="M129 21h29v21h-29z" fill="#fff4cf"/><path d="M129 22l14.5 11L158 22"/>
+      </g>
+      <circle cx="193" cy="76" r="3.2" fill="#fff8b8"/>
+    </svg>
+  </header>
+  <section class="sheet">
+    <div class="heading">
+      <label for="ticket">建议票号</label>
+      <button id="clear" type="button">清空</button>
+    </div>
+    <input id="ticket" type="text" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="粘贴 6 位票号" aria-describedby="hint">
+    <p id="hint" role="status">只需票号，请勿粘贴建议正文或个人信息。</p>
+    <div class="stub">
+      <div class="stamp"><span class="caption">咖啡回执码</span><output id="code" for="ticket">······</output></div>
+      <div class="letter"><h2 class="caption" style="margin:0">给玩家的回复</h2><p id="reply"></p></div>
+    </div>
+    <button type="button" id="copy" disabled>
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>
+      复制回复
+    </button>
+    <p id="status" role="status">离线生成，不保存票号，不自动发送。</p>
+  </section>
+  <footer>本机同一存档共可领 3 杯，每票限领 1 次。满杯时，消耗后可用原码领取。</footer>
+</main>
+<script>
+  'use strict';
+  const byId=id=>document.getElementById(id);
+  const input=byId('ticket'),code=byId('code'),reply=byId('reply'),copy=byId('copy');
+  const hint=byId('hint'),statusLine=byId('status');
+  const help=hint.textContent,idle=statusLine.textContent;
+  function receipt(ticket){
+    return String(100000+((Number(ticket)-100000-13579+900000)*382073)%900000);
+  }
+  function update(raw,complete=false){
+    const text=raw.trim();
+    const valid=/^[1-9][0-9]{5}$/.test(text);
+    const bad=!valid&&(complete||!!text&&!/^[1-9][0-9]{0,4}$/.test(text));
+    input.value=bad&&(complete||!/^[0-9]{1,6}$/.test(text))?'':text;
+    input.setAttribute('aria-invalid',String(bad));
+    hint.classList.toggle('error',bad);
+    hint.textContent=bad?'请只输入 100000 到 999999 之间的 6 位票号。':help;
+    statusLine.textContent=idle;
+    copy.disabled=!valid;
+    const value=valid?receipt(text):'';
+    code.textContent=value||'······';
+    reply.textContent=valid?'谢谢你的建议！回执码为 '+value+'。\n请在原存档打开「车站设置 → 提建议 → 已有回执，领取咖啡」，输入回执码领 1 杯咖啡。满杯时可消耗后再领。':'';
+  }
+  input.addEventListener('input',()=>update(input.value));
+  input.addEventListener('paste',event=>{
+    event.preventDefault();
+    update(event.clipboardData?.getData('text/plain')||'',true);
+  });
+  input.addEventListener('drop',event=>{event.preventDefault();update('',true);});
+  input.addEventListener('blur',()=>{if(input.value)update(input.value,true);});
+  byId('clear').onclick=()=>{update('');input.focus();};
+  window.addEventListener('pagehide',()=>update(''));
+  window.addEventListener('pageshow',()=>update(''));
+  copy.onclick=async()=>{
+    const message=reply.textContent;
+    if(!message)return;
+    let copied=false;
+    try{await navigator.clipboard.writeText(message);copied=true;}catch{}
+    if(message!==reply.textContent)return;
+    if(!copied){
+      const selection=window.getSelection();
+      selection.selectAllChildren(reply);
+      try{copied=document.execCommand('copy');}catch{}
+      if(copied)selection.removeAllRanges();
+    }
+    statusLine.textContent=copied?'已复制回复，请到微信确认后发送。':'请手动复制选中的回复。';
+  };
+</script>
+</body>
+</html>

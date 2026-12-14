@@ -1,13 +1,1 @@
-'use strict';
-
-function dayKey(time=Date.now()) {
-  return new Date(time + 8*3600000).toISOString().slice(0,10);
-}
-
-function validDay(value) {
-  return typeof value==='string' && /^20\d{2}-\d{2}-\d{2}$/.test(value) &&
-    Date.parse(value+'T00:00:00Z')>=0 && new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
-}
-
-
-module.exports={dayKey,validDay};
+"use strict";function dayKey(e=Date.now()){return new Date(e+8*36e5).toISOString().slice(0,10)}function validDay(e){return typeof e==="string"&&/^20\d{2}-\d{2}-\d{2}$/.test(e)&&Date.parse(e+"T00:00:00Z")>=0&&new Date(e+"T00:00:00Z").toISOString().slice(0,10)===e}module.exports={dayKey:dayKey,validDay:validDay};

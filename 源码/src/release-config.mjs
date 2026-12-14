@@ -3,7 +3,7 @@ import {animalAudio} from './animal-audio-config.mjs';
 import {rankConfig} from './rank-config.mjs';
 
 export const releaseConfig = Object.freeze({
-  version: '3.4.18',
+  version: '3.9.0',
   animalAudio,
   mechanicCards,
   chapterBpms: Object.freeze([104,112,108,102,94]),
@@ -33,7 +33,7 @@ export const releaseConfig = Object.freeze({
 export function nativeMediaPath(key) {
   if (!key.endsWith('.webp')) return 'assets/' + key;
   // 车库是带透明边缘的前景，其他场景和手账照片使用 JPEG。
-  const photo = key.startsWith('album/') || key.startsWith('decor/') || /^worlds\/[^/]+\.webp$/.test(key) || key.startsWith('line23/scenes/') || key.startsWith('line23/coaches/portraits/') ||
+  const photo = key.startsWith('album/') || key.startsWith('decor/') || /^worlds\/[^/]+\.webp$/.test(key) || key.startsWith('line23/scenes/') ||
     (key.startsWith('scenes/') && key !== 'scenes/garage.webp');
   return 'assets/' + key.slice(0, -5) + (photo ? '.jpg' : '.png');
 }

@@ -1,0 +1,8 @@
+# 微信构建产物的换行参与上传校验，检出时不能受开发机的 autocrlf 影响。
+wechat/**/*.js text eol=lf
+
+# 构建会原样复制模板。公开工程与源码模板保持同一格式。
+**/wechat/game.json text eol=crlf
+**/wechat/open-data/index.js text eol=crlf
+**/wechat/packs/*/game.js text eol=crlf
+**/wechat/packs/stage-art/game.js text eol=lf

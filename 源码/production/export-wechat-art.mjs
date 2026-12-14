@@ -21,6 +21,21 @@ export function jpegSettings(key) {
   return {quality:lakeQuality[key] ?? (key.endsWith('-overview.webp')?65:releaseConfig.jpegQuality),mozjpeg:true};
 }
 
+export function bunnyPng(pipeline,key){
+  const portrait=key.endsWith('/lop.webp'),side=key.includes('-side.');
+  const size=portrait?232:key.includes('-6-')?(side?134:110):key.includes('-4-')?88:side?94:78;
+  return pipeline.resize(size,size,{fit:'inside'}).png({palette:true,colours:portrait?128:80,dither:.12,
+    effort:7,compressionLevel:9}).toBuffer();
+}
+
+export function storyPng(pipeline,key){
+  const side=!/-(up|down)\.webp$/.test(key);
+  const n=key.includes('-2-')?0:key.includes('-6-')?2:1;
+  const max=(side?[90,196,132]:[78,88,110])[n];
+  return pipeline.resize(max,max,{fit:'inside'}).png({palette:true,colours:side?112:72,dither:.08,
+    effort:5,compressionLevel:9}).toBuffer();
+}
+
 async function exportArt() {
   const sharp = require('sharp');
   const images = (await readdir(sourceDir, { recursive: true })).filter(name => name.endsWith('.webp')).sort();
@@ -33,7 +48,8 @@ async function exportArt() {
     const metadata = await pipeline.metadata();
     if (nativePath.endsWith('.jpg') && metadata.hasAlpha) throw new Error('JPEG 会丢失透明通道：' + key);
     if (key.startsWith('album/')) pipeline.resize(albumPhotoSize,albumPhotoSize);
-    const converted = nativePath.endsWith('.jpg')
+    const converted = key.startsWith('vehicles/story/')?await storyPng(pipeline,key):
+      key.startsWith('vehicles/bunny/')?await bunnyPng(pipeline,key):nativePath.endsWith('.jpg')
       ? await pipeline.jpeg(jpegSettings(key)).toBuffer()
       : await pipeline.png({ palette: true, quality: releaseConfig.pngQuality, dither: releaseConfig.pngDither,
         effort: 9, compressionLevel: 9 }).toBuffer();

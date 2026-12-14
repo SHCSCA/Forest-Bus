@@ -3,6 +3,8 @@ import {homeBarY,homeSubBarY,homeDockLayout} from './board-layout.mjs';
 import {totalStars} from './journey.mjs';
 import {worldAvailable,worldComplete} from './station.mjs';
 import {label,line,oval,pictogram,pressScale,rect} from './paint-kit.mjs';
+import {challengeEntry} from './challenge-icons.mjs';
+import {dayKey} from './game-date.mjs';
 
 const ink='#493d31',outline='#745a43',cream='#fff7e7';
 const navItems=[
@@ -28,11 +30,11 @@ function icon(c,type,x,y,size){
     c.bezierCurveTo(2.3,-10.2,7.4,-10.1,7.7,-7);c.bezierCurveTo(8,-5.2,6,-3,4.5,-1.2);
     c.fillStyle='#d77e64';c.fill();c.strokeStyle=outline;c.lineWidth=.8;c.stroke();
     oval(c,4.65,-6.5,1,1,'#ffe2bd');
-  }else if(type==='daily'){
-    rect(c,-2.3,-10,4.6,3,1,'#d3aa75',outline,1);
-    oval(c,0,1,8.1,8.1,'#f3ddb7');c.beginPath();c.arc(0,1,8.1,0,2*Math.PI);c.stroke();
-    oval(c,0,1,6.15,6.15,'#fff6df');
-    line(c,0,1,0,-3.7,outline,1.3);line(c,0,1,3.6,2.7,'#bf764f',1.4);
+  }else if(type==='growth'){
+    for(const [x,y] of [[-7,-2],[-2.6,-6.6],[2.6,-6.6],[7,-2]])oval(c,x,y,2.25,2.9,'#a8654b');
+    c.beginPath();c.moveTo(0,7);c.bezierCurveTo(-13,11,-5,-1,0,-1);
+    c.bezierCurveTo(5,-1,13,11,0,7);c.fillStyle='#e28d72';c.fill();c.stroke();
+    oval(c,0,3.7,1.5,1.5,'#fff8dc');
   }else if(type==='diary'){
     rect(c,-7.1,-8.5,14.6,17.2,2.1,'#e6a887',outline,1.15);
     rect(c,-6.4,5.4,13.4,2.35,.9,'#fbdfb9',outline,.7);
@@ -134,13 +136,13 @@ function sideButton(c,v,x,y,type,name){
   c.scale(scale,scale);
   glass(c,-22,-22,44,44);
   icon(c,type,0,-5.6,13.4);
-  if(type==='daily'){
-    Array.from(name).forEach((ch,i)=>label(c,ch,(i-1.5)*8.55,10.3,8.8,ink,{align:'center',bold:true}));
-  }else label(c,name,0,10.3,9.5,ink,{align:'center',bold:true});
+  label(c,name,0,10.3,9.5,ink,{align:'center',bold:true});
+  if(type==='growth'&&v.heartReady>0)badge(c,16,-16,v.heartReady);
   c.restore();hit(v,x,y,size,size,type,'side');
 }
 
-function drawTop(c,v,worldId){
+function drawTop(c,v,worldId,dailyDone){
+  c.save();
   const {profile,stage}=v;
   const edge=12,gap=5,y=homeBarY(stage),right=stage.capBottom?Math.min(width-edge,stage.capLeft-8):width-edge;
   const settingsX=right-28;
@@ -179,12 +181,16 @@ function drawTop(c,v,worldId){
 
   const sideY=subY+40;
   sideButton(c,v,14,sideY,'map','路线图');
-  sideButton(c,v,14,sideY+58,'daily','每日加急');
+  challengeEntry(c,v.hitboxes,sideY+54,'daily',dailyDone);
+  challengeEntry(c,v.hitboxes,sideY+124,'handBook',profile.oneHand?.length||0);
   sideButton(c,v,317,sideY,'guide','玩法');
   sideButton(c,v,317,sideY+58,'gameClub','游戏圈');
+  sideButton(c,v,317,sideY+116,'growth','成长簿');
+  c.restore();
 }
 
 function drawBottom(c,v){
+  c.save();
   const {stage,profile}=v;
   const {playY,playH,navY,navH}=homeDockLayout(stage);
   const playW=221,playX=(width-playW)/2,playCX=width/2,run=v.savedRun;
@@ -224,6 +230,7 @@ function drawBottom(c,v){
     if(action==='worldPanel'&&profile.blueprints>0)badge(c,cx+16,navY+9,profile.blueprints);
     hit(v,x,navY,cellW,navH,action,'dock');
   }
+  c.restore();
 }
 
 // Group the stationary controls in one small atlas. The transparent center of the
@@ -231,34 +238,36 @@ function drawBottom(c,v){
 const hudSheets=new WeakMap();
 function createHudSheet(v){
   const {stage}=v,ratio=Math.min(3,stage.scale*stage.dpr);
-  const topPixels=Math.ceil((homeSubBarY(stage)+145)*ratio);
+  const offset=Math.floor((homeBarY(stage)-2)*ratio);
+  const topPixels=Math.ceil((homeSubBarY(stage)+230)*ratio)-offset;
   const bottomY=Math.floor(homeDockLayout(stage).playY-2);
   const pixelsWide=Math.ceil(width*ratio),bottomPixels=Math.ceil((stage.h-bottomY)*ratio);
   const sheet=v.cacheCanvas(pixelsWide,topPixels+bottomPixels);
   const ctx=sheet?.getContext('2d');
-  return {stage,sheet,ctx,ratio,topPixels,pixelsWide,bottomPixels,bottomY,boxes:[],key:null};
+  return {stage,sheet,ctx,ratio,offset,topPixels,pixelsWide,bottomPixels,bottomY,boxes:[],key:null};
 }
 
 export function homeHud(c,v,worldId){
   const {profile,stage}=v,pressed=v.hitboxes.press,released=v.hitboxes.release;
+  const dailyDone=Boolean(profile.days?.length&&profile.days.includes(dayKey()));
   const animating=(pressed||released&&v.t-released.at<146)&&!v.reduce;
-  if(!v.cacheCanvas||animating){drawTop(c,v,worldId);drawBottom(c,v);return;}
+  if(!v.cacheCanvas||animating){drawTop(c,v,worldId,dailyDone);drawBottom(c,v);return;}
   let cache=hudSheets.get(c);
   if(cache?.stage!==stage){
     cache=createHudSheet(v);hudSheets.set(c,cache);
   }
-  const {sheet,ctx,topPixels,pixelsWide,bottomPixels,bottomY,ratio}=cache;
-  if(!ctx){drawTop(c,v,worldId);drawBottom(c,v);return;}
+  const {sheet,ctx,offset,topPixels,pixelsWide,bottomPixels,bottomY,ratio}=cache;
+  if(!ctx){drawTop(c,v,worldId,dailyDone);drawBottom(c,v);return;}
   const key=[worldId,worldComplete(profile,worldId),worldAvailable(profile,2),profile.tickets,totalStars(profile),
-    v.coffee?.count,profile.blueprints,v.savedRun?.id,v.savedRun?.restart,profile.next,v.homePackState,v.saveStatus,v.homeCamera?.mode].join('/');
+    dailyDone,profile.oneHand?.length,v.heartReady,v.coffee?.count,profile.blueprints,v.savedRun?.id,v.savedRun?.restart,profile.next,v.homePackState,v.saveStatus,v.homeCamera?.mode].join('/');
   if(key!==cache.key){
     ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,sheet.width,sheet.height);
     cache.boxes=[];const state={...v,hitboxes:cache.boxes};
-    ctx.setTransform(ratio,0,0,ratio,0,0);drawTop(ctx,state,worldId);
+    ctx.setTransform(ratio,0,0,ratio,0,-offset);drawTop(ctx,state,worldId,dailyDone);
     ctx.setTransform(ratio,0,0,ratio,0,topPixels-bottomY*ratio);drawBottom(ctx,state);
     cache.key=key;
   }
-  c.drawImage(sheet,0,0,pixelsWide,topPixels,0,0,pixelsWide/ratio,topPixels/ratio);
+  c.drawImage(sheet,0,0,pixelsWide,topPixels,0,offset/ratio,pixelsWide/ratio,topPixels/ratio);
   c.drawImage(sheet,0,topPixels,pixelsWide,bottomPixels,0,bottomY,pixelsWide/ratio,bottomPixels/ratio);
   v.hitboxes.push(...cache.boxes);
 }

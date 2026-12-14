@@ -1,0 +1,9 @@
+{
+  "name": "forest-bus-build",
+  "private": true,
+  "devDependencies": {
+    "@napi-rs/image": "1.16.1",
+    "pngjs": "7.0.0",
+    "terser": "5.44.1"
+  }
+}

@@ -11,10 +11,17 @@ export function clubRect(stage){
   const s=stage.scale,size=Math.round(44*s);
   return {left:Math.round(stage.x+(width-14-44)*s),top:Math.round(stage.y+(homeSubBarY(stage)+98)*s),width:size,height:size};
 }
-export function gatePoint(level,car,stage){
-  const a=area(level,stage),p=parkPos(level,car,stage),[dx,dy]=directions[car.dir];
-  return {x:p.x+dx*a.w*(car.cap===6?.73:.36),y:p.y+dy*a.h*(car.cap===6?.76:.37)};
+// 道闸和钥匙分居车位下方两角，避免挡住顶牌。只用于绘制。
+export function parkSize(a,car){
+  const long=car.cap===6,along=directions[car.dir][0];
+  return {w:a.w*(long&&along?1.93:.95),h:a.h*(long&&!along?1.94:.95)};
 }
+function marker(level,car,stage,side){
+  const {w,h}=parkSize(area(level,stage),car),p=parkPos(level,car,stage);
+  return {x:p.x+side*(w*.5-11),y:p.y+h*.5-7};
+}
+export function gatePoint(level,car,stage){return marker(level,car,stage,-1);}
+export function keyPoint(level,car,stage){return marker(level,car,stage,1);}
 export function area(level,stage=standardStage) {
   const availableW=level.rows===7?327:335;
   const w=Math.min(availableW/level.cols,63);

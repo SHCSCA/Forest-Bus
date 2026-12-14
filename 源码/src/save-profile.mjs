@@ -3,7 +3,8 @@ import {decorItems, memories, supplies} from './catalog.mjs';
 import {releaseConfig} from './release-config.mjs';
 import {normalizeStation} from './station.mjs';
 import {decorInSlot,normalizePlacedDecor,stationDecorPlace} from './station-decor.mjs';
-import {busSkins,equippedSlots,findSkin,skinStatus} from './skins.mjs';
+import {busSkins,equippedSlots,findSkin,skinStatus,validOneHand} from './skins.mjs';
+import {cleanGrowth,cleanHearts} from './growth-model.mjs';
 
 export function bounded(value, max, fallback=0) {
   return Number.isSafeInteger(value) && value >= 0 && value <= max ? value : fallback;
@@ -14,10 +15,12 @@ function ids(input, predicate) {
 }
 
 export function unlockEarnedSkins(profile) {
+  const unlocked=profile.skins.unlocked,start=unlocked.length;
   for(const skin of busSkins){
     const status=skinStatus(profile,skin.id);
-    if(status.available&&!status.owned)profile.skins.unlocked.push(skin.id);
+    if(status.available&&!status.owned&&!status.choice)unlocked.push(skin.id);
   }
+  return unlocked.slice(start);
 }
 
 export function normalizeProfile(raw={}, count=releaseConfig.totalStops) {
@@ -62,7 +65,10 @@ export function normalizeProfile(raw={}, count=releaseConfig.totalStops) {
       if(owned.includes(id)&&!(slot==='lake_deck'&&lakeParasol)&&!decorInSlot(placedDecor,slot))placedDecor.push(id);
     }
   }
-  const profile={schema:3,...normalizeStation(data,cleared),skins,energy,adWatchTotal:bounded(data.adWatchTotal,Number.MAX_SAFE_INTEGER),
+  const slips=Array.isArray(data.slips)&&data.slips.length===3&&data.slips.every(n=>Number.isInteger(n)&&Math.abs(n)>=100000&&Math.abs(n)<1000000)
+    &&new Set(data.slips.map(Math.abs)).size===3?[...data.slips]:[];
+  const profile={schema:3,...normalizeStation(data,cleared),skins,energy,slips,oneHand:ids(data.oneHand,validOneHand),
+    adWatchTotal:bounded(data.adWatchTotal,Number.MAX_SAFE_INTEGER),
     recommend:{done:data.recommend?.done===true,lastPromptAt:epoch(data.recommend?.lastPromptAt),
       promptCount:bounded(data.recommend?.promptCount,3),lastPromptClears:bounded(data.recommend?.lastPromptClears,count)},
     stars,starBoxes,seenMechanics,next,tickets:bounded(data.tickets,10000000),cleared,owned,placedDecor,lakeParasol,lakeBlossom,
@@ -73,13 +79,17 @@ export function normalizeProfile(raw={}, count=releaseConfig.totalStops) {
     supplies:tools,exchange:{day:validDay(data.exchange?.day)?data.exchange.day:'',counts},
     garden:bounded(data.garden,Math.ceil(decorItems.length/7)-1),bonuses};
   unlockEarnedSkins(profile);
+  const growth=cleanGrowth(profile,data.growth);
+  if(growth)profile.growth=growth;
+  const hearts=cleanHearts(profile,data.hearts);
+  if(hearts)profile.hearts=hearts;
   return profile;
 }
 
 export function cleanSettings(value, audio=false) {
   if(!value||typeof value!=='object')return null;
   const out={};
-  for(const key of audio?['music','fx','voice','calls']:['reduce','haptics','dialectPromptSeen']) {
+  for(const key of audio?['music','fx','voice','calls']:['reduce','haptics','dialectPromptSeen','seenRouteTip']) {
     if(typeof value[key]==='boolean')out[key]=value[key];
   }
   if(!audio&&['human','animal','dongbei'].includes(value.voiceStyle))out.voiceStyle=value.voiceStyle;

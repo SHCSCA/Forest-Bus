@@ -1,6 +1,10 @@
 import {cp, mkdir, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {Script} from 'node:vm';
+import {execFileSync} from 'node:child_process';
+import {minify} from 'terser';
+import {checkReleaseSave} from './production/release-save-check.mjs';
+import {checkIdentity} from './production/verify-upload.mjs';
 import {encodeLevel,lazyLevels} from './src/codec.mjs';
 import {bossStops,vipLimits} from './src/catalog.mjs';
 import {releaseConfig} from './src/release-config.mjs';
@@ -14,10 +18,10 @@ process.on('uncaughtExceptionMonitor',error=>logGameError('build',error));
 
 const root=path.dirname(fileURLToPath(import.meta.url));
 const args=process.argv.slice(2);
-const trial=args.includes('--trial');
-const destinations=args.filter(arg=>arg!=='--trial');
+const trial=args.includes('--trial')||args.includes('--release');
+const destinations=args.filter(arg=>arg!=='--trial'&&arg!=='--release');
 if(destinations.length>1||destinations.some(arg=>arg.startsWith('--'))) {
-  throw Error('使用方法：node build.mjs [输出目录] [--trial]');
+  throw Error('使用方法：node build.mjs [输出目录] [--trial|--release]');
 }
 const dest=path.resolve(destinations[0]??path.join(root,'dist'));
 const assetRoot=path.join(root,'assets');
@@ -37,7 +41,7 @@ const overrides=[
   ['FOREST_WECHAT_INTERSTITIAL_AD',/^adunit-[0-9a-f]{16}$/i]
 ].map(([key,pattern])=>{
   const value=process.env[key]?.trim()??'';
-  if(trial&&key==='FOREST_WECHAT_APP_ID'&&!value)throw Error('微信体验版构建缺少 '+key);
+  if(trial&&key==='FOREST_WECHAT_APP_ID')checkIdentity(value);
   if(value&&!pattern.test(value))throw Error('Invalid value for '+key);
   return value;
 });
@@ -126,6 +130,8 @@ const wxPath=path.join(dest,'微信小游戏');
 await mkdir(wxPath,{recursive:true});
 await cp(path.join(root,'wechat'),wxPath,{recursive:true,dereference:true});
 await packageWechatMedia(root,files,wxPath);
+for(const id of ['sakura','oak','candy','lotus','lights'])
+  await rm(path.join(wxPath,'packs/line23/assets/line23/coaches/portraits',id+'.jpg'),{force:true});
 for(const name of ['coach-config','release-config','guide-catalog','animal-audio-config'])
   await rm(path.join(wxPath,'open-data',name+'.js'),{force:true});
 // 复用旧输出目录时只清理已经退役的生成文件。
@@ -163,6 +169,12 @@ await writeFile(path.join(wxPath,'project.config.json'),JSON.stringify({...confi
 await writeFile(path.join(dest,'project.config.json'),JSON.stringify({...config,...projectDefaults,appid,
   miniprogramRoot:'微信小游戏/',packOptions:config.packOptions},null,2)+'\n');
 await writeFile(path.join(wxPath,'settings.js'),'module.exports='+JSON.stringify({...wechatSettings,cloudEnvId:'',rewardedAdUnitId,interstitialAdUnitId})+';\n');
+// 仅压缩模块的局部变量和空白，保留函数名、属性、导出及公共调用约定。
+async function compactModule(text){
+  const {code}=await minify(text,{compress:false,mangle:true,keep_fnames:true,format:{comments:false}});
+  new Script(code);
+  return code+'\n';
+}
 async function writeModules(directory,roots){
   await mkdir(directory,{recursive:true});
   const visited=new Set();
@@ -172,7 +184,7 @@ async function writeModules(directory,roots){
     await include(name);
     const module=bundled.get(name);
     for(const dep of module.dependencies)await emit(dep);
-    await writeFile(path.join(directory,name+'.js'),module.wechat);
+    await writeFile(path.join(directory,name+'.js'),directory.endsWith('modules')?await compactModule(module.wechat):module.wechat);
   }
   for(const name of roots)await emit(name);
 }
@@ -195,6 +207,11 @@ for(const [key,mib] of Object.entries(packLimits)){
 const totalSize=packageSize+Object.values(packSizes).reduce((sum,value)=>sum+value,0);
 if(totalSize>releaseConfig.totalPackageLimit)throw Error('微信总包超出体积预算：'+totalSize);
 if(packageSize>releaseConfig.mainPackageLimit)throw Error('微信主包超出体积预算：'+packageSize);
+// 所有构建均启动真实微信产物验证历史存档，体验包和正式包使用同一门槛。
+execFileSync(process.execPath,[path.join(root,'production/save-recovery-check.mjs')]);
+execFileSync(process.execPath,[path.join(root,'production/growth-model-check.mjs')]);
+execFileSync(process.execPath,[path.join(root,'production/heart-reward-check.mjs')]);
+const saves=await checkReleaseSave(dest);
 // 只清理旧构建生成的自包含试玩页，保留同目录的其他文档。
 for(const previousVersion of ['3.2.2','3.2.3']) {
   const previousWeb=path.join(dest,'森林巴士站_'+previousVersion+'试玩.html');
@@ -204,4 +221,4 @@ for(const previousVersion of ['3.2.2','3.2.3']) {
   if(previousHtml?.includes('<title>森林巴士站 '+previousVersion+'</title>')&&
       previousHtml.includes('modules.game.createGame(modules.platform.webHost('))await rm(previousWeb);
 }
-console.log(JSON.stringify({webPath,wxPath,assets:files.length,bytes,packageSize,gallerySize:packSizes.gallery,packSizes,totalSize}));
+console.log(JSON.stringify({webPath,wxPath,assets:files.length,bytes,packageSize,gallerySize:packSizes.gallery,packSizes,totalSize,saveUpgrades:saves.versions}));

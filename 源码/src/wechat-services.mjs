@@ -117,20 +117,28 @@ export function wechatRanks(wx){
   return {ranks,openRankSettings,publishRank};
 }
 
-export function createGameClub(wx){
+export function createGameClub(wx){return nativeEntry(wx,false);}
+export function createFeedbackEntry(wx){return nativeEntry(wx,true);}
+function nativeEntry(wx,feedback){
+  const create=feedback?wx.createFeedbackButton:wx.createGameClubButton;
+  if(!create)return;
   let button=null,visible=false,last='',unavailable=false;
   return bounds=>{
-    if(unavailable||!wx.createGameClubButton)return;
+    if(unavailable)return;
     try{
       if(!bounds){if(visible)button?.hide();visible=false;return;}
       const key=[bounds.left,bounds.top,bounds.width,bounds.height].join('/');
       if(visible&&key===last)return;
-      // Canvas draws the illustrated badge; the overlaid native button opens WeChat's game club.
+      // 只让原生按钮覆盖同一位置的可见入口。点击不代表反馈提交成功。
       const style={...bounds,lineHeight:bounds.height,fontSize:11,textAlign:'center',
         color:'rgba(0,0,0,0)',backgroundColor:'rgba(0,0,0,0)',borderWidth:0,borderRadius:Math.round(bounds.height/2)};
-      if(!button)button=wx.createGameClubButton({type:'text',text:'游戏圈',style});
-      else if(key!==last)Object.assign(button.style,style);
-      button.show();visible=true;last=key;
-    }catch(error){logGameError('club.button',error);unavailable=true;guardGame('club.hide',()=>button?.hide?.())();}
+      // 微信在创建时已经显示原生控件，重复 show 会再次插入同一视图。
+      if(!button)button=create.call(wx,{type:'text',text:feedback?'提交建议':'游戏圈',style});
+      else{
+        if(key!==last)Object.assign(button.style,style);
+        if(!visible)button.show();
+      }
+      visible=true;last=key;
+    }catch(error){logGameError(feedback?'feedback.button':'club.button',error);unavailable=true;guardGame('button.hide',()=>button?.hide?.())();}
   };
 }

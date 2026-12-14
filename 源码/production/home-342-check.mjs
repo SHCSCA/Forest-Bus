@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
 import {calcPanoramaRect} from '../src/panorama.mjs';
 import {createGameClub} from '../src/wechat-services.mjs';
 import {homeHud} from '../src/home-hud.mjs';
-import {surface,media,debounce} from './game-surface.mjs';
+import {surface,media,debounce,createCanvas} from './game-surface.mjs';
 
 const cleared=Array.from({length:200},(_,i)=>i+1);
 const owned=Array.from({length:28},(_,i)=>i+1);
@@ -17,7 +16,6 @@ const sceneFor={lake:{red:'lake-bell',blue:'lake-cup',yellow:'lake-boat'},
   sakura:{red:'sakura-lamp',blue:'sakura-firefly',yellow:'sakura-chime'}};
 const landmarkTiles=new Set([...media].filter(([key])=>key.startsWith('worlds/slots/')).map(([,image])=>image));
 const coverage=[];
-const {createCanvas}=createRequire(import.meta.url)('@napi-rs/canvas');
 
 for(const [width,height,kind,viewport] of [
   [375,667,'web',{}],
@@ -41,10 +39,13 @@ for(const [width,height,kind,viewport] of [
   assert.equal(build.h,48);
   assert.ok([shop,journal,rank].every(item=>item.y===build.y&&item.h===build.h));
   const [map,daily,guide,gameClub]=sides.map(action=>g.target(action,'side'));
-  assert.ok([map,daily].every(box=>box.x+box.w<=62));
+  const hand=g.target('handBook','side');
+  assert.ok(map.x+map.w<=62);
   assert.ok([guide,gameClub].every(box=>box.x>=313));
-  assert.ok([map,daily,guide,gameClub].every(box=>box.h===44&&box.w===44));
-  assert.equal(map.y,guide.y);assert.equal(daily.y,gameClub.y);assert.ok(Math.abs(daily.y-map.y-58)<1e-9);
+  assert.ok([map,guide,gameClub].every(box=>box.h===44&&box.w===44));
+  assert.equal(map.y,guide.y);assert.ok(Math.abs(gameClub.y-guide.y-58)<1e-9);
+  assert.ok([daily,hand].every(b=>b.w===60&&b.h===62&&b.x>=0&&b.x+b.w<=66));
+  assert.ok(daily.y>=map.y+map.h+8&&hand.y>=daily.y+daily.h+7&&hand.y+hand.h<play.y);
   assert.ok(g.target('map','stars')&&g.target('shop','tickets'));
   assert.equal(g.target('skinPanel'),undefined);
   assert.equal(g.target('previewDecor'),undefined);
@@ -113,6 +114,8 @@ for(const [width,height,kind,viewport] of [
   assert.equal(g.view().panel.tab,'decor');
   assert.deepEqual(g.view().profile.owned,owned);
   g.tap('shopTab','skins');assert.equal(g.view().panel.tab,'skins');
+  g.tap('skinColor','yellow');
+  assert.ok(g.target('previewSkin','trail-yellow')&&g.target('previewSkin','night-yellow'));
   g.tap('skinEquip','candy');assert.equal(g.view().profile.skins.equippedByColor.yellow,'candy');
   g.photo(`${width}x${height}-巴士车皮`);
   g.tap('shopTab','supplies');assert.ok(g.target('exchange'));
@@ -130,8 +133,9 @@ const calls=[];
 const button={style:{},show:()=>calls.push('show'),hide:()=>calls.push('hide')};
 const open=createGameClub({createGameClubButton:opts=>{Object.assign(button.style,opts.style);calls.push('create');return button;}});
 const bounds={left:317,top:142,width:44,height:44};
-open(bounds);open(bounds);assert.deepEqual(calls,['create','show']);assert.equal(button.style.borderRadius,22);
-open(null);open(null);assert.deepEqual(calls,['create','show','hide']);
+open(bounds);open(bounds);assert.deepEqual(calls,['create']);assert.equal(button.style.borderRadius,22);
+open({...bounds,left:308});assert.equal(button.style.left,308);assert.deepEqual(calls,['create']);
+open(null);open(null);assert.deepEqual(calls,['create','hide']);
 open({...bounds,top:151});assert.equal(button.style.top,151);assert.equal(calls.at(-1),'show');
 
 const Canvas=fresh.host.canvas.constructor,stageView=fresh.view();

@@ -32,10 +32,10 @@ export const memories=[
 ];
 export const memoriesPerPage=9;
 export const supplies={
-  undo:{title:'撤回券',price:120,limit:2,detail:'恢复上一次发车之前的盘面。'},
-  shuffle:{title:'洗牌券',price:200,limit:1,detail:'把一辆候客车需要的乘客排到前面。'},
-  magnet:{title:'磁铁券',price:280,limit:1,detail:'吊起被挡的车，或给一辆半满的车配齐乘客。'},
-  bay:{title:'扩展泊位券',price:280,limit:1,detail:'增加一个只在本关使用的泊位。'},
+  undo:{title:'撤回券',price:120,limit:2,detail:'回到上一次发车前'},
+  shuffle:{title:'洗牌券',price:200,limit:1,detail:'让一辆候客车的乘客排到前面'},
+  magnet:{title:'磁铁券',price:280,limit:1,detail:'吊起被挡的车，或补齐乘客'},
+  bay:{title:'扩展泊位券',price:280,limit:1,detail:'本关临时增加一个泊位'},
 };
 
 // Mirrors the level table. The build checks every stage against these save limits.

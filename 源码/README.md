@@ -1,6 +1,71 @@
-# 森林巴士站 3.4.18 源码
+# 森林巴士站 3.9.0 源码
 
-装扮页提供五款奶油甜品屋角色车和双站联名徽章。五种颜色独立穿脱，游戏重启后保留选择。棋盘、泊位和发车按颜色、方向和座位数使用同一套车皮。乘客依次进入一、二或三扇乘客窗。旧存档沿用已有解锁、兑换和穿戴记录。
+## 体验版与正式版发布前的存档验收
+
+在本目录运行下列命令。首次构建先运行 `pnpm install --frozen-lockfile`。构建依赖 Terser 只用于精简生成的微信 JavaScript 模块，不改存档格式。
+
+1. 使用原小游戏的 AppID 和该环境的广告配置。体验版用 `node build.mjs dist/trial --trial`，正式候选包用 `node build.mjs dist/release --release`。两者都要设置 `FOREST_WECHAT_APP_ID` 并匹配旧版应用标识。不要在仓库中提交这些值。
+2. 构建会运行 `production/save-recovery-check.mjs` 和 `production/release-save-check.mjs`。后者用八版历史样本直接执行生成的微信入口，验证原棋盘、过关、资产、设置、撤回历史、重启、主备副本和单侧受损恢复。只有检查全部成功才可使用该构建。
+3. 上传体验版前和正式版提审前分别运行 `node production/verify-upload.mjs <实际微信工程根目录>`。它在临时目录重新构建，并对实际项目的 AppID、入口、存档升级及代码指纹进行独立核对。此命令只读待上传工程，不会上传。直接在开发者工具内上传不会替代这个步骤。两次之间改过代码或换过目录，必须重验对应包。
+4. 使用同一台保留旧进度的手机、同一微信账号和相同小游戏。从有过关、换装、建设和未完成棋盘的状态升级。核对车票、星级、道具、车皮持有与穿戴、建造、设置、挑战、当前站和上次棋盘。接走一车，切后台并重新打开，确认最新一步保留，奖励未重复领取。记录包版本、校验指纹及真机结果。存在差异或无法验证时暂停对外发布。
+5. 发现读写异常时保留存储，按界面重试。切勿把清缓存或空档初始化当作修复。单机版的主档、备份和迁移原档都在同一设备的本地空间。全部空间丢失或换设备后无云端恢复能力。
+
+存档继续使用 `forest-bus-v3.snapshot-v1`，格式为 schema 3。主档新增序号和校验码。同前缀下 `snapshot-v1-backup` 是完整副本，`snapshot-v1-original` 保存首次迁移的原档。另保留旧分键以支持之前的版本。存储异常、新版存档和并发冲突的界面可用 `node production/save-screen-check.mjs` 验证。
+
+## 伙伴补领与首页验收
+
+    node build.mjs dist/review-3.9.0
+    node production/build-growth-preview.mjs dist/review-3.9.0 --hearts
+    node production/heart-reward-check.mjs
+    node production/heart-play-check.mjs
+    node production/friend-art-check.mjs
+    node production/flower-boat-check.mjs
+    node production/timer-header-check.mjs
+
+好感预览使用内存存档。补领测试覆盖旧进度、领取后重启、写入中断和版本回退。实机升级测试请保留原有存储。
+
+## 车皮与一手挑战验收
+
+    node build.mjs dist/review-3.9.0
+    node production/build-coach-preview.mjs dist/review-3.9.0 --compare33
+    node production/build-coach-preview.mjs dist/review-3.9.0 --hand
+    node production/build-coach-preview.mjs dist/review-3.9.0 --parade
+    node production/coach-motion-check.mjs
+    node production/skin-tier-check.mjs
+    node production/coach-size-check.mjs
+    node production/coach-skins-check.mjs
+    node production/one-hand-logic-check.mjs
+    node production/one-hand-game-check.mjs
+    node production/music-check.mjs
+    node production/suggestions-check.mjs
+    node production/share-return-check.mjs
+
+打开生成的「第33站车身对照」页面，点「发车 · 第 33 站」。此页的五连胜和穿戴只在内存中生效。左上黄车已穿戴，中央红车保持原样。更换车图后，用生产 PNG 和 WebP 重测 2、4、6 座和四个方向的可见边缘。以透明度至少 128 的像素为准，独立排除投影、车牌、连胜金冠、钥匙和乘客。校准表位于 src/coach-geometry.mjs。
+
+第 33 站对照页可切换车皮。对照原车检查车身、车门、乘客窗和点击范围。车牌另外绘制，行驶方向由关卡车辆数据决定。
+
+「一手挑战」预览页直接进入第 1 题，刷新即重置。正式入口位于首页左侧。src/one-hand.mjs 用关卡和已有发车顺序还原 101 个局面。第 1 至 68 题为入门，第 69 至 101 题为同色进阶。分享参数为 `from=hand&puzzle=题号&v=1`。已解题号保存在 progress.oneHand 中，保持题号稳定以兼容存档及已分享的题目。
+
+逻辑验收对所有题分别验证正确路线和错误选项的所有后续分支。交互验收从有主线进度的快照启动，检查车身及底部点击、解锁、重复答题、分享、全部通关演示和主线恢复。两项交互及车皮绘制脚本可在最后传入截图目录。
+
+## 站长信箱
+
+1. 玩家在「车站设置 → 提建议」选择未用的六位建议票号，将号码和建议一起写进微信反馈。游戏不保存反馈正文。
+2. 运营人员在微信后台查看反馈，打开[回执助手](production/站长信箱-回执助手.html)，只输入票号，核对后手动回复玩家。助手只在本地工作，与微信包分离。
+3. 玩家在原存档点「已有回执，领取咖啡」。每个正确回执加一杯，最高五杯。满杯时本次不核销，消耗后可再领。三张票用完依然可以继续建议。
+
+原生按钮只打开微信反馈页，进入和退出均不发奖。单机存档以三张票记录已领次数，无法在清档或换机后按微信身份去重。票号和回执用于小额答谢，不能作为身份校验或付费凭证。离线试玩仅展示入口说明。
+
+## 车站与装扮
+
+五色各有三款车皮，同色穿一款，双站联名徽章可以叠加。棋盘、泊位和发车按颜色、方向和座位数使用同一套车皮。乘客依次进入一、二或三扇乘客窗。旧存档保留已有解锁、兑换和穿戴记录，已完成的主线站点可补领奖励。
+
+| 档位 | 系列 | 获取方式 |
+| --- | --- | --- |
+| 常见 | 林间邮班 | 第 5 站红蓝任选其一，第 20 站集齐红蓝。黄、绿、紫分别在第 10、11、61 站获得。 |
+| 稀有 | 奶油甜品屋 | 保留原有兑换和达成条件。抹茶卷水豚也可通过答对 5 道同色进阶题获得。 |
+| 典藏 | 奶油童话 | 答对 3、8、15、24、33 道不同的同色进阶题，依次解锁红、蓝、黄、绿、紫。红色也可答对 5 道不同的入门题获得。 |
+| 伙伴专属 | 满心车皮 | 在成长簿中领取对应伙伴的第 5 颗心奖励。已达成的进度可以补领。 |
 
 森光湖畔的车站收藏有 20 件，樱川温泉有 10 件。红狐伞和树冠光晕共用收藏，两站可以各自摆放。兑换后会回到首页自动定位。当前位置已摆了别的装扮时，确认页会显示将被替换的物品，玩家仍可从收藏重新摆放。
 
@@ -8,8 +73,9 @@
 
 ## 构建与试玩
 
-使用 Node.js 22 或更高版本，在本目录执行以下命令。构建只需 Node.js，图片和声音的发布素材已随源码保留。
+使用 Node.js 22 或更高版本，在本目录执行以下命令。图片和声音的发布素材已随源码保留。
 
+    pnpm install --frozen-lockfile
     node build.mjs
     node production/build-wardrobe-preview.mjs dist
 

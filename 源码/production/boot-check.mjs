@@ -8,6 +8,7 @@ import {makeStage} from '../src/layout.mjs';
 import {stationWorlds} from '../src/station.mjs';
 import {releaseConfig,wechatAssetPath} from '../src/release-config.mjs';
 import {checkHomeGuide} from './home-guide-cases.mjs';
+import {cleanRun} from '../src/save-run.mjs';
 
 const dest=process.argv[2]??'dist';
 const require=createRequire(import.meta.url);
@@ -97,7 +98,14 @@ for(const mode of ['web','wechat'])for(const archive of [null,...archivedSaves,g
   function tap(x,y){touch('down',1,x,y);touch('up',1,x,y);}
   now=1499;frame(now);
   assert.equal(context.restoredGame.targets().some(hit=>hit.action==='play'),false);
-  assert.equal(store.has('forest-bus-v3.run'),Boolean(archive&&!archive.snapshot));
+  // 首启没有存档，旧档则在首次绘制前完成主备校验，并同步旧版的 run 分键。
+  assert.equal(store.has('forest-bus-v3.run'),Boolean(archive));
+  if(archive){
+    const read=k=>{const data=store.get('forest-bus-v3.'+k);return mode==='web'?JSON.parse(data):data;};
+    assert.deepEqual(read('snapshot-v1'),read('snapshot-v1-backup'));
+    assert.ok(read('snapshot-v1').check&&read('snapshot-v1').revision>0);
+    assert.deepEqual(JSON.parse(JSON.stringify(read('run'))),cleanRun(old.run,200));
+  }
   now=1516;frame(now);
   const play=context.restoredGame.targets().find(hit=>hit.action==='play');
   assert.ok(play,'home exposes start or continue after the splash');
@@ -140,7 +148,8 @@ for(const mode of ['web','wechat'])for(const archive of [null,...archivedSaves,g
     for(const key of archive.snapshot?Object.keys(old.progress):['next','tickets','owned','cleared','memories','streak','supplies']){
       if(old.progress[key]!==undefined){
         const expected=key==='skins'&&archive.version==='3.4.1'
-          ?{unlocked:old.progress.skins.unlocked,equippedByColor:{yellow:'candy'}}:old.progress[key];
+          ?{unlocked:[...old.progress.skins.unlocked,'trail-red','trail-blue','trail-yellow','trail-green','trail-purple'],
+            equippedByColor:{yellow:'candy'}}:old.progress[key];
         assert.deepStrictEqual(restored[key],expected,mode+' '+archive.version+' '+key);
         assert.deepEqual(progress[key],expected);
       }

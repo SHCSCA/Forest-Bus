@@ -21,7 +21,7 @@ export function changeEnergy(raw, mode, at) {
     return {ok:true,value:{...value,count:value.count-1}};
   }
   if (mode === 'infinite') return {ok:true,value:{...value,infiniteUntil:at+rechargeMs}};
-  if (mode === 'buy' || mode === 'reward') {
+  if (mode === 'buy' || mode === 'reward' || mode === 'thanks') {
     if (value.count === 5) return {ok:false,value};
     const count = Math.min(5, value.count + (mode === 'reward' ? 3 : 1));
     return {ok:true,value:{...value,count,updatedAt:count===5?at:value.updatedAt}};

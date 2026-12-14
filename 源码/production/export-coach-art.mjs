@@ -3,10 +3,10 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {busSkins,coachPortrait,vehicleArtwork} from '../src/skins.mjs';
+import {busSkins,vehicleArtwork} from '../src/skins.mjs';
 import {nativeMediaPath} from '../src/release-config.mjs';
 import {logGameError} from '../src/diagnostics.mjs';
-import {portraits,region,roofFrames,sideFrames} from './dessert-atlas.mjs';
+import {region,roofFrames,sideFrames} from './dessert-atlas.mjs';
 
 const sharp=createRequire(import.meta.url)('sharp');
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -42,29 +42,17 @@ async function exportViews(fingerprints,design,row,sides,roofs){
   }
 }
 
-async function exportPortrait(fingerprints,design,row,source){
-  const meta=await source.metadata(),scale=meta.width/960;
-  const [start,end]=portraits[row];
-  const crop=source.clone().extract({left:Math.round(start*scale),top:Math.round(30*scale),
-    width:Math.round((end-start)*scale),height:Math.round(226*scale)});
-  const browser=await fit(crop.clone(),238).webp({quality:85,effort:6}).toBuffer();
-  const native=await fit(crop.clone(),158).jpeg({quality:70,mozjpeg:true}).toBuffer();
-  await writePair(fingerprints,coachPortrait(design),browser,native);
-}
-
 async function exportAll(){
   const fingerprints=JSON.parse(await readFile(manifest,'utf8'));
   const sides=sharp(path.join(masters,'甜品巴士座型侧面.webp'));
   const roofs=sharp(path.join(masters,'甜品巴士纵向座型.webp'));
-  const reference=sharp(path.join(masters,'奶油甜品屋设定.webp'));
-  const designs=busSkins.filter(design=>design.color);
+  const designs=busSkins.filter(design=>design.series==='dessert');
   for(const [row,design] of designs.entries()){
     await exportViews(fingerprints,design,row,sides,roofs);
-    await exportPortrait(fingerprints,design,row,reference);
   }
   const keys=Object.keys(fingerprints).sort();
   await writeFile(manifest,JSON.stringify(Object.fromEntries(keys.map(key=>[key,fingerprints[key]])),null,2)+'\n');
-  console.log('已导出五幅商店立绘、四十五张实局车皮及微信素材校验值。');
+  console.log('已导出商店和实局共用的四十五张甜品车皮及微信素材校验值。');
 }
 
 exportAll().catch(error=>{logGameError('art.coach.export',error);process.exitCode=1;});

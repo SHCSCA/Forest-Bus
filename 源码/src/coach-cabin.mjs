@@ -1,13 +1,13 @@
 import {art, line, oval} from './paint-kit.mjs';
 import {coachCabin} from './coach-geometry.mjs';
 
-export function coachEntrance(box,color,cap){
-  const [x,y,w,h]=coachCabin(color,cap).door;
+export function coachEntrance(box,color,cap,original=false,story=false){
+  const [x,y,w,h]=coachCabin(color,cap,original,story).door;
   return {x:box.x+(x+w*.5)*box.w,y:box.y+(y+h)*box.h};
 }
 
-export function drawCoachCabin(c,media,img,box,color,cap,load,open,seatLight){
-  const {door,rows}=coachCabin(color,cap);
+export function drawCoachCabin(c,media,img,box,color,cap,load,open,seatLight,original=false,story=false){
+  const {door,rows}=coachCabin(color,cap,original,story);
   const rider=load?art(c,media,'cast/'+color+'-stand.webp'):null;
   const {x,y,w,h}=box;
   if(rider?.height){
@@ -15,7 +15,7 @@ export function drawCoachCabin(c,media,img,box,color,cap,load,open,seatLight){
     for(const [wx,wy,ww,wh,...positions] of rows){
       const bottom=y+(wy+wh*.89)*h;
       const headH=wh*h*.83,sourceH=rider.height*.52;
-      const headW=Math.min(headH*rider.width/sourceH,ww*w*.52);
+      const headW=Math.min(headH*rider.width/sourceH,ww*w*((original||story)?.94:.52));
       c.save();
       c.beginPath();c.rect(x+wx*w,y+wy*h,ww*w,wh*h);c.clip();
       for(const position of positions){

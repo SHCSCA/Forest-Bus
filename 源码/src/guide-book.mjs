@@ -5,10 +5,14 @@ import {rect,label,button,wood,line,oval,arrow,contain} from './paint-kit.mjs';
 import {bus,actor} from './paint-sprites.mjs';
 import {homeGuideText} from './home-guide.mjs';
 
-const basics=[['看票派车','先看队首的票色，再点同色巴士。'],['看箭腾路','看车头箭头，先挪开挡在前方的车。'],['别堵泊位','暂存异色车时，留一个空位接队首。']];
+const basics=[['看票派车','先看队首的票色，再点同色巴士。'],['看箭腾路','看车顶方向牌，按住看路线，滑开取消。'],['别堵泊位','暂存异色车时，留一个空位接队首。']];
 const center={align:'center',bold:true};
 function rows(profile){
   return [['车站全景'],['拉近车站',homeGuideText.overview],['拖动与复位',homeGuideText.detail],
+    ['一手挑战与车皮'],['一手入门','只剩一个泊位。看队首和车上空座，选出能三车连发的一手。'],
+    ['同色进阶','只比较两辆标记车。用三个泊位、零道具，选能通关的一手。'],
+    ['收集车皮','在装扮页按颜色试驾。同色只穿一款，联名徽章可叠加。'],
+    ['稀有度','常见、稀有、典藏都只改外观。座数、车身大小和方向不变。'],
     ['机关图鉴'],...mechanicCards.map(m=>profile.next>=m.id?[m.title,m.rule]:['尚未解锁','第 '+m.id+' 站解锁',m.kind]),
     ['车站道具'],...Object.values(supplies).map(s=>[s.title,s.detail]),['通关评星'],['三星 · 原盘调度','零次使用道具或扩展泊位。'],['二星 · 灵活调度','使用一次道具或扩展泊位。'],['一星 · 平安送达','使用两次及以上，重玩保留最高星。']];
 }

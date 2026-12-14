@@ -5,6 +5,8 @@ import {mechanicAt,tutorialStep} from './tutorial.mjs';
 import {bookEnd,bookFrame} from './guide-book.mjs';
 import {clubRect} from './board-layout.mjs';
 import {dayKey} from './game-date.mjs';
+import {growthView,activeHonor,friendWear,heartReady,homeHearts} from './growth-model.mjs';
+import {weeklyTrip,weekNote} from './growth-trips.mjs';
 import {rankHeightForStage} from './rank-draw.mjs';
 import {rankAnchor,rankBoard} from './rank-model.mjs';
 import {releaseConfig} from './release-config.mjs';
@@ -15,7 +17,7 @@ import {decorFocusTarget,decorShelf} from './decor-scene.mjs';
 import {activeCars, chapters, dispatch, favor, initial, inspection, legal, magnet, openBay, passenger, pilotFirst, regularStops, shuffleQueue, undo, vehicle} from './core.mjs';
 import {daily, solve} from './generator.mjs';
 import {createAudio} from './audio.mjs';
-import {area,bayPos,parkPos,queuePos} from './board-layout.mjs';
+import {area,bayPos,parkPos,queuePos,keyPoint} from './board-layout.mjs';
 import {skin} from './paint-kit.mjs';
 import {render} from './paint.mjs';
 import {approach,intoPlace,paceConfig} from './traffic-motion.mjs';
@@ -23,7 +25,7 @@ import {clamp, makeStage, mapEnd, mapNode, rewardPosition, width} from './layout
 import {createParticles,smooth} from './effects.mjs';
 import {castNotes, inventoryCount, landmarkRequirement, stationStars, stationWorlds, streakTier,worldComplete} from './station.mjs';
 import {coffeeState,freeRetry,timedService,restoreTimer} from './energy.mjs';
-import {findSkin,hasWorn,wearing} from './skins.mjs';
+import {findSkin,hasWorn,wearing,skinStatus,busSkins,coachTrip} from './skins.mjs';
 import {createHomeCamera} from './panorama.mjs';
 import {createHomeGuide,drawHomeGuide} from './home-guide.mjs';
 import {createPerfGuard} from './perf-guard.mjs';
@@ -34,6 +36,7 @@ import {dongbeiVoiceText} from './voice-ext.mjs';
 import {createImageCache} from './image-cache.mjs';
 import {createStationVista} from './station-vista.mjs';
 import {readShareCard,recordText,challengeResult} from './share-cards.mjs';
+import {oneHandPuzzle,oneHandResult} from './one-hand.mjs';
 
 const mapFriction=-Math.log(.92)/16.67;
 const fxSampleSteps=[
@@ -45,10 +48,11 @@ const fxSampleSteps=[
 ];
 export function createGame(host,levels,voiceText={},voiceDurations={}) {
   const {canvas}=host, context=canvas.getContext('2d');
-  const saves=createSaveSession(host,levels.length),profile=saves.disk.progress;
+  let saves=createSaveSession(host,levels.length,levels),profile=saves.disk.progress;
   const au=createAudio({...host,get:k=>k==='audio'?saves.disk.audio:host.get(k),
     set:(k,v)=>k==='audio'?saves.field(k,v):host.set(k,v)}),getArt=createImageCache(host);
-  const prefs={voiceStyle:releaseConfig.defaultVoiceStyle,reduce:host.quiet(),haptics:true,...saves.disk.preferences};
+  const defaults={voiceStyle:releaseConfig.defaultVoiceStyle,reduce:host.quiet(),haptics:true};
+  let prefs={...defaults,...saves.disk.preferences};
   const particles=createParticles();
   const panorama=createHomeCamera(),packStates={worlds:'idle',line23:'idle','voice-ext':'idle'};
   const homeGuide=createHomeGuide(host);
@@ -65,7 +69,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   run=compatibleRun(run,levels);
   let level=levels[0],state=initial(level),screen='splash',panel=null,parentPanel=null;
   let visual,held,arrivals,boardedUntil,actions=[],history=[],end=0,nextPassengerAt=0,sequence=0,done=false,attemptId=0;
-  let waveShown=false,practice=false,dailyKey='',magnetPick=false,adBusy=false,grant=null,rankCanvas=null;
+  let waveShown=false,practice=false,dailyKey='',weekStart='',magnetPick=false,adBusy=false,grant=null,rankCanvas=null;
   let lastAction=0,hudStarted=0,spoken=new Set(),idleRider=null,notice=null,caption=null;
   let lostSelection=null,riderReaction=null,clue=null;
   let hintIdleSince=0,autoHintTried=false;
@@ -74,6 +78,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   let petalAt=0,weatherAt=0,lastFullSlot=0;
   let stats=journeyStats(level,state),guide=null,crisis=false;
   let pendingCard=null,lastCard='',challenge=null,elapsedBefore=0;
+  let hand=null;
   const timing=releaseConfig.timing;
   const splashAt=host.clock(),splashUntil=splashAt+1500;
   let events=host.get('recent-turns')||[];
@@ -92,6 +97,14 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   }
   function nudge(text,ms=1700) {toastData={text,until:t+ms};}
   function sharePayload(){
+    if(hand?.id)return {
+      title:hand.advanced?'同色车，选几座才走得通？':'只剩一个泊位，哪辆车能救场？',
+      query:'from=hand&puzzle='+hand.id+'&v=1',imageUrl:'assets/share/'+(level.id>=151?'rain':level.id>=101?'sakura':'lake')+'.jpg'
+    };
+    if(screen==='game'&&dailyKey)return {
+      title:'森林巴士站 · '+dailyKey+' 每日加急，来试试同一题！',
+      query:'from=daily&day='+dailyKey+'&v=1',imageUrl:'assets/share/lake.jpg'
+    };
     const stop=screen==='game'&&level.id>0?level.id:Math.max(1,...profile.cleared);
     let title=shareTitle(profile,stop),query='from=station&stop='+stop;
     let coverStop=stop,memoryArt;
@@ -131,10 +144,12 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     }
     if(screen!=='home'||panel)return;
     const card=pendingCard;pendingCard=null;
-    if(card.type==='memory'){
+    if(card.type==='hand')startHand(card.id);
+    else if(card.type==='memory'){
       preloadPack('gallery',true);
       panel={name:'memory',index:card.index,received:true};
-    }else begin(levels[card.stop-1],{isPractice:true,chapterScene:false,target:card});
+    }else begin(card.type==='daily'?daily(card.day):levels[card.stop-1],
+      {isPractice:true,date:card.day,chapterScene:false,target:card});
   }
   function preloadPack(name,again=false){
     const state=packStates[name];
@@ -258,13 +273,14 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     track('story_end',{scene:p.index,skipped:t<p.endAt});
     p.onClose?.();
   }
-  function begin(next,{isPractice=false,date='',resume=false,chapterScene=true,target=null}={}) {
+  function begin(next,{isPractice=false,date='',resume=false,chapterScene=true,target=null,puzzle=null,weekly=''}={}) {
     abandonLostRun();
     attemptId++;buffered=null;pressed=null;lastFullSlot=0;
     level=resume?levelForRun(next,run):next;
-    practice=isPractice;dailyKey=date;
+    practice=isPractice;dailyKey=date;weekStart=weekly;
     challenge=target;elapsedBefore=resume?(run?.stats?.elapsedMs||0):0;
-    state=resume&&run?.id===level.id?run.state:initial(level);
+    hand=puzzle;
+    state=hand?hand.state:resume&&run?.id===level.id?run.state:initial(level);
     const timed=timedService(level,date,isPractice),savedTimer=resume?run?.timer:null;
     runTimer=timed?{...restoreTimer(savedTimer),last:t,lastSaved:t,lastSecond:null,warned:false,warningAt:-Infinity}:null;
     boardPauseAt=null;
@@ -278,6 +294,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     stats=journeyStats(level,state,resume?run?.stats:null);
     guide=tutorialStep(level,state);crisis=lastBayCrisis(level,state);
     au.hush();au.enter(level.theme);
+    if(hand){guide=null;crisis=false;return;}
     track(resume?'resume':'start');
     const ch=chapters[level.theme];
     const newChapter=chapterScene&&!resume&&!date&&ch.first===level.id && (practice||!profile.seen.includes(ch.first));
@@ -296,6 +313,10 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     }
     if(level.id===6&&!resume)feedback('正式班次开始 · 留意双层巴士的车尾',2800);
     if(!newChapter)showMechanic();
+    if(!panel&&!resume&&!practice&&hasWorn(profile.skins.equippedByColor)&&!prefs.seenRouteTip){
+      feedback('按住车看路线，原地松开发车，滑开取消。',3300);
+      prefs.seenRouteTip=true;saves.field('preferences',prefs);
+    }
     remember();
   }
   function start() {
@@ -310,15 +331,17 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     else begin(levels[profile.next-1]);
   }
   function toHome() {
-    const showDialect=profile.cleared.includes(3)&&!prefs.dialectPromptSeen;
+    const showDialect=!hand&&profile.cleared.includes(3)&&!prefs.dialectPromptSeen;
     abandonLostRun();
     attemptId++;buffered=null;pressed=null;
     if(screen==='game'&&state.status==='lost'&&!practice&&!dailyKey)forget();
     else if(screen==='game'&&state.status==='playing')remember(true);
     screen='home';panorama.center();decorVisit=null;run=compatibleRun(saves.disk.run,levels);panel=null;parentPanel=null;grant=null;adBusy=false;
     actions=[];visual.transit=[];visual.crossing=[];
-    notice=null;caption=null;riderReaction=null;clue=null;au.halt();
-    boardPauseAt=null;runTimer=null;
+    notice=null;caption=null;riderReaction=null;clue=null;au.halt();au.enter(0);
+    if(hand||weekStart)practice=false;
+    weekStart='';
+    hand=null;boardPauseAt=null;runTimer=null;
     if(showDialect){prefs.dialectPromptSeen=true;saves.field('preferences',prefs,true);panel={name:'dialect'};}
   }
   function abandonLostRun() {
@@ -388,12 +411,12 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     }
     if(!practice&&used&&!dailyKey&&!profile.cleared.includes(level.id)&&profile.streak)
       saves.act({kind:'resetStreak'});
-    track('retry');begin(level,{isPractice:practice,date:dailyKey,chapterScene:false,target:challenge});
+    track('retry');begin(level,{isPractice:practice,date:dailyKey,chapterScene:false,target:challenge,weekly:weekStart});
   }
   function updateTimer(){
     if(!runTimer||screen!=='game')return;
     const delta=Math.max(0,t-runTimer.last);runTimer.last=t;
-    if(panel||adBusy||interstitialBusy||state.status!=='playing'||boardPauseAt!==null)return;
+    if(panel||!saves.localOK||adBusy||interstitialBusy||state.status!=='playing'||boardPauseAt!==null)return;
     runTimer.remaining=Math.max(0,runTimer.remaining-delta);
     if(runTimer.remaining<=45000&&!runTimer.warned){runTimer.warned=true;runTimer.warningAt=t;broadcast('rush',true);}
     if(runTimer.remaining<=15000&&runTimer.remaining>0){
@@ -416,6 +439,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   }
   const callCounts=new Map();
   let pendingReply=null;
+  let boatPick=0,boatAt=-Infinity;
   function animalCall(color,volumeScale=1) {
     if(!castNotes[color])return;
     const index=callCounts.get(color)??0;
@@ -644,8 +668,8 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         case 'unlockChain': {
           const target=vehicle(level,e.lockedCar);
           if(!car||!target)break;
-          const a=parkPos(level,car,layout),b=parkPos(level,target,layout);
-          const flight={keyId:e.keyId,from:{x:a.x,y:a.y-20},to:{x:b.x,y:b.y-8},at:t+160,until:t+500};
+          const b=parkPos(level,target,layout);
+          const flight={keyId:e.keyId,from:keyPoint(level,car,layout),to:{x:b.x,y:b.y-8},at:t+160,until:t+500};
           if(!prefs.reduce)visual.keyFlights.push(flight);
           enqueue(prefs.reduce?t:flight.until+35,()=>{
             visual.unlockedKeys.add(e.keyId);visual.chainBreak={x:b.x,y:b.y-8,at:t};
@@ -763,7 +787,45 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       panel=null;magnetPick=true;feedback('点停车场里一辆被挡住的车。');
     } else nudge('当前车场没有被困车辆。');
   }
+  function startHand(id){
+    const puzzle=oneHandPuzzle(levels,id);
+    if(puzzle)begin(puzzle.level,{isPractice:true,puzzle:{...puzzle,step:0}});
+  }
+  function openHandBook(id){
+    if(screen==='game')toHome();
+    preloadPack('line23',true);
+    const advanced=id>68,first=advanced?69:1;
+    panel={name:'handBook',advanced,page:Math.floor((id-first)/16)};
+  }
+  function testDrive(design){
+    // 只换本局绘图用的穿戴表。每条试驾路线都能让目标车从空车到满座离站。
+    const [stop,id]=coachTrip(design,panel.cap);
+    const next=levels[stop-1];
+    const skins={...profile.skins,equippedByColor:{...profile.skins.equippedByColor,[design.color]:design.id}};
+    begin(next,{isPractice:true,puzzle:{design,back:panel,state:initial(next),choices:[id],skins}});
+  }
+  function takeHand(id){
+    if(hand.outcome||!hand.choices.includes(id)||isAnimating())return;
+    const move=dispatch(level,state,id);
+    if(move.reason)return;
+    hand.outcome=hand.design?{correct:true}:oneHandResult(hand,id);
+    if(hand.id&&hand.outcome.correct){
+      const award=saves.act({kind:'oneHand',id:hand.id,stamp:dayKey()});
+      if(award.weekly)hand.weekNote=weekNote(growthView(profile).weekly);
+      hand.unlocks=award.unlocked;
+      hand.repeat=award.duplicate;
+    }
+    apply(move);guide=null;crisis=false;
+  }
+  function handDone(){
+    if(!hand.outcome||done)return;
+    done=true;
+    if(hand.step&&hand.step<hand.follow.length){hand.ready=true;return;}
+    au.play(hand.outcome.correct?'success':'blocked');
+    panel={name:'handDone'};
+  }
   function chooseVehicle(id) {
+    if(hand){takeHand(id);return;}
     clue=null;hintIdleSince=t;
     const car=vehicle(level,id);
     if(car?.lockKey&&!visual.unlockedKeys.has(car.lockKey)){
@@ -802,10 +864,12 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(state.bays.filter(Boolean).length===state.bays.length-1 && state.moves>1)broadcast('lastbay');
   }
   function awards() {
+    if(weekStart&&practice&&weekStart===growthView(profile).weekly.start)
+      return saves.act({kind:'weekReplay',stamp:dayKey(),id:level.id,uses:stats.uses});
     if(practice)return {};
     let settlement;
     saves.batch(()=>{
-      const event={kind:dailyKey?'daily':'win',id:level.id,day:dailyKey,uses:stats.uses,vip:state.vip,wave:state.waveEarned};
+      const event={kind:dailyKey?'daily':'win',id:level.id,day:dailyKey,stamp:dayKey(),uses:stats.uses,vip:state.vip,wave:state.waveEarned};
       settlement=saves.act(event);
       if(!dailyKey)forget();
       if(!dailyKey&&level.id===85)preloadPack('line23');
@@ -840,11 +904,12 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     const firstClear=!practice&&!dailyKey&&!profile.cleared.includes(level.id);
     const record=!dailyKey&&(!practice||challenge)?{stars:starsFor(stats.uses),uses:stats.uses,sec:Math.min(999999,Math.max(1,Math.round((elapsedBefore+t-hudStarted)/1000)))}:null;
     const previous=profile.tickets;
-    const {reward:earned=0,blueprint=0}=awards();
+    const {reward:earned=0,blueprint=0,weekly}=awards();
     track('win',{earned,wave:state.waveEarned});
     au.play('success');
     const display=()=>{
-      panel={name:'win',reward:earned,blueprint,double:false,rating:starsFor(stats.uses),record,
+      panel={name:'win',reward:earned,blueprint,double:false,rating:starsFor(stats.uses),record,firstChoice:firstClear&&level.id===5,
+        weekTrip:!!weekStart,weekNote:weekly?weekNote(growthView(profile).weekly):'',
         comparison:challenge?.type==='pk'&&record?challengeResult(record,challenge):''};
       if(host.recommend?.canGuide&&firstClear&&earned>0&&level.id>=5&&
         ([5,15,100,150,200].includes(level.id)||[3,5].includes(profile.streak)))
@@ -867,7 +932,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   }
   function showMap() {
     if(screen==='game'&&state.status==='playing')remember();
-    const back=panel?.name==='win'||panel?.name==='lost'?panel:null;
+    const back=panel?.name==='win'||panel?.name==='lost'||panel?.name==='growth'?panel:null;
     const near=screen==='game'&&level.id>0?level.id:profile.next;
     panel={name:'map',free:practice,back,scroll:clamp(mapNode(near).y-122,0,mapEnd(layout,levels.length)),velocity:0,scrollAt:t};
   }
@@ -882,6 +947,12 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(panel.scroll===0||panel.scroll===limit||Math.abs(panel.velocity)<.02)panel.velocity=0;
   }
   function panelExit() {
+    if(panel?.name==='growth'&&panel.gift){panel.gift=false;return;}
+    if(panel?.name==='growth'&&(panel.receipt||panel.carPage)){panel.receipt=null;panel.carPage=false;return;}
+    if(panel?.name==='handDone'){
+      if(hand.design)handle('endDrive');else openHandBook(hand.id);
+      return;
+    }
     if(panel?.name==='settings')stopFxSample();
     if(panel?.name==='mechanic'){handle('mechanicOK');return;}
     if(panel?.name==='rank'){host.ranks(false);rankCanvas=null;}
@@ -902,16 +973,139 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     homeGuide.suspend();
     panorama.locateDecor(placement,t,prefs.reduce);
   }
+  function retryStorage(){
+    if(!saves.readOnly){
+      nudge(saves.write()?'本次进度已保存':'仍未写入，请保留游戏并检查可用空间',3100);
+      return;
+    }
+    // 读失败、格式异常或多窗口冲突时，决不把当前的临时状态写回。
+    const next=createSaveSession(host,levels.length,levels,{requireExisting:true});
+    if(next.readOnly){nudge('暂时无法读取，请保留游戏数据，稍后再试',3100);return;}
+    attemptId++;pressed=null;actions=[];buffered=null;held=[];lastSavedState=null;
+    saves=next;profile=next.disk.progress;prefs={...defaults,...next.disk.preferences};
+    au.halt();au.restore(next.disk.audio||{});au.enter(0);
+    panel=null;parentPanel=null;screen='home';hand=null;practice=false;dailyKey='';challenge=null;
+    run=compatibleRun(next.disk.run,levels);boardPauseAt=null;runTimer=null;
+    homeBackdrop=null;lastFrameWasHome=false;panorama.center();
+    if(next.localOK)nudge('已读取本机进度 · 第 '+(run?.id||profile.next)+' 站',3400);
+  }
   function handle(action,value) {
     if(host.privacy?.needed){
       if(action==='privacyRead')host.privacy.readContract();
       if(action==='privacyAgree'||action==='privacyNo')host.privacy.decide(action==='privacyAgree');
       return;
     }
+    if(!saves.localOK){if(action==='retryStorage')retryStorage();return;}
     hintIdleSince=t;
     if(action!=='homeRider'&&action!=='rider')pendingReply=null;
     if(decorVisit&&action!=='returnDecor')decorVisit=null;
     switch(action) {
+      case 'growth':{
+        if(screen==='game')toHome();
+        const back=panel?.name==='shop'?{...panel,back:null}:null;
+        panel={name:'growth',tab:0,friend:0,back};
+        handle('growthTab',Number.isInteger(value)?value:0);break;
+      }
+      case 'growthTab':{
+        if(panel?.name!=='growth')break;
+        panel.tab=value;panel.gift=false;panel.reply=false;panel.receipt=null;panel.carPage=false;
+        const g=growthView(profile);
+        if(value===2){
+          panel.stop=Math.max(0,g.milestones.filter(m=>m.done).length-1);
+          preloadPack('worlds',true);
+        }
+        if(value===1||value===3)preloadPack('line23',true);
+        if(value===3)panel.tier=g.wornTier||Math.max(1,g.honorLevel);
+        break;
+      }
+      case 'friend':{
+        if(panel?.name!=='growth'||panel.gift)break;
+        if(panel.tab===0){
+          panel.reply=panel.friend===value?!panel.reply:false;panel.greet=t;
+          animalCall(growthView(profile).partners[value].color,.8);
+        }
+        panel.friend=value;break;
+      }
+      case 'giftOpen':{
+        if(panel?.name!=='growth'||panel.tab!==0)break;
+        const friend=growthView(profile).partners[panel.friend];
+        if(friend&&friend.level===friend.max){panel.gift=true;panel.openAt=t;au.play('decor');}
+        break;
+      }
+      case 'giftClose':if(panel?.name==='growth')panel.gift=false;break;
+      case 'heartClaim':{
+        if(panel?.name!=='growth'||panel.tab!==0||panel.receipt||panel.gift)break;
+        const a=growthView(profile).partners[panel.friend];
+        if(!a?.claimable||a.color!==value)break;
+        const r=saves.act({kind:'heartClaim',color:a.color});
+        if(!r.ok){nudge(r.full?(supplies[r.item]?.title||'车票')+'已满，使用一些后再领':'未能领取，请重试');break;}
+        if(!r.duplicate){
+          panel.receipt=r;panel.carPage=false;panel.openAt=t;
+          boatPick=panel.friend;boatAt=t;au.play('success');
+        }
+        break;
+      }
+      case 'friendCar':{
+        if(panel?.name!=='growth'){
+          if(panel?.name!=='shop')break;
+          handle('growth',0);panel.friend=value;
+        }
+        panel.receipt=null;panel.carPage=true;panel.cap=4;panel.dir='right';break;
+      }
+      case 'friendWear':{
+        if(panel?.name!=='growth'||!panel.carPage)break;
+        const a=growthView(profile).partners[panel.friend];
+        if(!a?.skinOwned)break;
+        if(saves.act({kind:'friendWear',color:a.color,on:!a.skinOn}).ok){
+          au.play('decor');boatPick=panel.friend;boatAt=t;
+          nudge(a.skinOn?'已恢复原穿戴':'已穿上伙伴专属车皮');
+        }
+        break;
+      }
+      case 'growthStop':panel.stop=value;break;
+      case 'honorTier':panel.tier=value;break;
+      case 'honorWear':{
+        if(panel?.name!=='growth'||panel.tab!==3)break;
+        const g=growthView(profile);
+        const on=panel.tier!==g.wornTier;
+        if(saves.act({kind:'honor',on,tier:panel.tier}).ok){
+          au.play('decor');
+          nudge(on?'五色已穿上「'+g.honors[panel.tier-1].name+'」':'已收起荣誉车衣');
+        }
+        break;
+      }
+      case 'weekTrip':{
+        if(panel?.name!=='growth'||panel.tab!==1)break;
+        const w=growthView(profile).weekly;
+        if(weeklyTrip(profile,w).action==='weekTrip'&&profile.cleared.includes(value)&&!w.keys.includes('s'+value))
+          begin(levels[value-1],{isPractice:true,chapterScene:false,weekly:w.start});
+        break;
+      }
+      case 'handBook':{
+        const back=panel?.name==='growth'?panel:panel?.name==='handBook'?panel.back:null;
+        openHandBook(Number.isInteger(value)?value:hand?.id||1);
+        if(back)panel.back=back;
+        break;
+      }
+      case 'handPage':panel.page=value;break;
+      case 'handStart':startHand(value);break;
+      case 'handStep':{
+        if(!hand?.outcome?.correct||!hand.follow?.[hand.step]||isAnimating())break;
+        const move=dispatch(level,state,hand.follow[hand.step]);
+        if(move.reason)break;
+        hand.ready=false;hand.step++;apply(move);guide=null;crisis=false;break;
+      }
+      case 'drive':if(panel?.name==='skinPreview'&&findSkin(panel.id)?.color)testDrive(findSkin(panel.id));break;
+      case 'endDrive':{
+        if(!hand?.design)break;
+        const back=hand.back;toHome();panel=back;break;
+      }
+      case 'seeSkins':{
+        if(screen==='game')toHome();
+        panel={name:'shop',tab:'skins',color:value||'red',page:0,back:panel?.name==='growth'?panel:null};
+        preloadPack('line23',true);break;
+      }
+      case 'skinColor':panel.color=value;break;
       case 'gameClub':nudge(host.kind==='wechat'?'当前微信暂时无法打开游戏圈。':'在微信小游戏里可打开游戏圈。');break;
       case 'guide':panel={name:'guide',back:panel,scroll:0,velocity:0,scrollAt:t};break;
       case 'replayHomeGuide':
@@ -971,15 +1165,27 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         break;
       case 'worldPackRetry':preloadPack('worlds',true);break;
       case 'linePackRetry':preloadPack('line23',true);break;
-      case 'skinEquip':case 'skinBuy':{
+      case 'claimTrail':case 'skinEquip':case 'skinBuy':{
         const selected=findSkin(value);
         if(!selected)return;
-        const equipped=wearing(profile.skins.equippedByColor,value);
+        if(action==='claimTrail'){
+          if(panel?.name!=='chooseTrail'||panel.id!==value)return;
+          panel=panel.back;
+        }else if(skinStatus(profile,value).choice){
+          panel={name:'chooseTrail',id:value,back:panel};break;
+        }
+        const partner=selected.color&&friendWear(profile)[selected.color];
+        const equipped=!partner&&wearing(profile.skins.equippedByColor,value);
         const mode=action==='skinBuy'?'buy':equipped?'remove':'equip';
-        const result=saves.act({kind:'skin',mode,id:value});
+        let result;
+        saves.batch(()=>{
+          result=saves.act({kind:'skin',mode,id:value});
+          if(result.ok&&partner)saves.act({kind:'friendWear',color:selected.color,on:false});
+        });
         if(result.ok){
           if(!equipped)preloadPack('line23',true);
           au.play('decor');
+          nudge((equipped?'已卸下':'已穿戴')+' · '+selected.name);
         }else nudge('暂未达到解锁条件。');
         break;
       }
@@ -1016,6 +1222,34 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         break;
       }
       case 'settings':panel={name:'settings'};au.hush();break;
+      case 'suggestions':
+        if(panel?.name==='settings'){
+          stopFxSample();
+          if(host.kind==='wechat')saves.act({kind:'slips'});
+          panel={name:'suggestions',back:panel};
+        }
+        break;
+      case 'sendIdea':
+        nudge(host.kind==='wechat'?'如未打开，请从微信右上角菜单反馈。':'请在微信小游戏内提交建议。',2400);
+        break;
+      case 'enterReceipt':
+        if(panel?.name==='suggestions')panel={name:'receipt',code:'',back:panel};
+        break;
+      case 'digit':
+        if(panel?.name==='receipt'){
+          panel.code=value==='del'?panel.code.slice(0,-1):(panel.code+value).slice(0,6);
+          panel.error='';
+        }
+        break;
+      case 'claimReceipt':{
+        if(panel?.name!=='receipt'||panel.code.length!==6)break;
+        const r=saves.act({kind:'receipt',code:panel.code,at:Date.now()});
+        if(r.ok&&!r.duplicate){
+          panel=panel.back;au.play('decor');
+          nudge(saves.localOK?'谢谢你的建议，咖啡 +1':'咖啡 +1，存档失败，请检查本机空间。');
+        }else panel.error=r.full?'咖啡已满，消耗后可凭原码领取。':r.duplicate?'这份回执已兑换。':'回执与本机建议票不符，请核对。';
+        break;
+      }
       case 'recommend':
         if(panel?.name==='settings'||panel?.name==='win'&&panel.recommend&&!profile.recommend.done){
           const origin=panel;
@@ -1046,7 +1280,9 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         else {panel.left=Math.max(0,panel.endAt-t);panel.paused=true;au.hush();}
         break;
       case 'close':panelExit();break;
-      case 'daily':{
+      case 'daily':panel={name:'dailyIntro'};break;
+      case 'dailyStart':{
+        if(panel?.name!=='dailyIntro')break;
         const date=dayKey();
         begin(daily(date),{date});
         break;
@@ -1077,7 +1313,34 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         break;
       case 'previewDecor':panel={name:'decorPreview',id:value,back:panel};break;
       case 'previewSkin':
-        if(findSkin(value))panel={name:'skinPreview',id:value,back:panel};
+        if(findSkin(value))panel={name:'skinPreview',id:value,cap:6,dir:'right',back:panel,pair:value==='crown'};
+        break;
+      case 'nextColor':{
+        const current=panel?.name==='skinPreview'&&findSkin(panel.id);
+        if(current?.color){
+          const group=busSkins.filter(d=>d.series===current.series);
+          const next=group[(group.indexOf(current)+1)%group.length];
+          panel.id=next.id;
+          if(panel.back?.tab==='skins')panel.back.color=next.color;
+        }
+        break;
+      }
+      case 'nextFinish':{
+        const current=panel?.name==='skinPreview'&&findSkin(panel.id);
+        if(current?.color){
+          const series={trail:'dessert',dessert:'night',night:'trail'}[current.series];
+          panel.id=busSkins.find(s=>s.color===current.color&&s.series===series).id;
+        }
+        break;
+      }
+      case 'badgePair':
+        if(panel?.name==='skinPreview'&&panel.id==='crown')panel.pair=!panel.pair;
+        break;
+      case 'compareSeats':
+        if(panel?.name==='skinPreview'||panel?.carPage)panel.cap=panel.cap%6+2;
+        break;
+      case 'compareDir':
+        if(panel?.name==='skinPreview'||panel?.carPage)panel.dir=({right:'down',down:'left',left:'up',up:'right'})[panel.dir];
         break;
       case 'purchase':{
         if(!decorAtStation(value,profile.activeWorld))return;
@@ -1101,12 +1364,24 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       }
       case 'stationScene':stationVista.play(value,t);break;
       case 'homeRider':react(undefined,value);break;
+      case 'boat':{
+        if(!onHomeScene())break;
+        const list=homeHearts(profile).partners;
+        if(value!==boatPick)break;
+        if(list[boatPick].claimable){
+          handle('growth',0);panel.friend=boatPick;
+        }else{
+          boatPick=(boatPick+1)%list.length;
+          boatAt=t;animalCall(list[boatPick].color,.72);
+        }
+        break;
+      }
       case 'joke':
         if(panel?.name==='lost'){panel.line=(panel.line+1)%3;react(undefined,panel.rider);}
         break;
       case 'diary':
         toastData=null;
-        panel=panel?.name==='memory'?panel.back:{name:'diary',page:profile.cleared.some(id=>id>=101)?1:0};
+        panel=panel?.name==='memory'?panel.back:{name:'diary',page:profile.cleared.some(id=>id>=101)?1:0,back:panel?.name==='growth'?panel:null};
         break;
       case 'diaryPage':panel.page=value;break;
       case 'memory':{
@@ -1164,8 +1439,11 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(panel!==panelSeen){panelSeen=panel;panelAt=t;}
     const ready=state.bays.map((b,i)=>b===null && (held[i]??0)<=t).map((ok,i)=>ok?i:-1).filter(i=>i>=0);
     return {
-      t,hudStarted,level,state,screen,panel,practice,visual,profile,guide,crisis,stats:{...stats},preview:previewCar(),privacy:host.privacy,levels,savedRun:run,saveStatus:saves.localOK?'local':'failed',kind:host.kind,rankCanvas,magnetPick,
+      t,hudStarted,level,state,screen,panel,practice,visual,hand,profile:hand?.skins?{...profile,skins:hand.skins}:profile,guide,crisis,stats:{...stats},preview:previewCar(),privacy:host.privacy,levels,savedRun:run,saveStatus:saves.status,saveBlocked:!saves.localOK,kind:host.kind,rankCanvas,magnetPick,
       riderReaction:riderReaction?.until>t?riderReaction:null,clue:clue?.until>t?clue:null,
+      honor:hand?.design?0:activeHonor(profile),
+      friends:hand?.design?null:friendWear(profile),
+      heartReady:screen==='home'?heartReady(profile):0,boatPick,boatAt,
       streak:!practice&&!dailyKey?streakTier(profile.streak):0,
       streakRider:!practice&&!dailyKey&&profile.streak>=3&&!profile.cleared.includes(level.id)?level.lanes[0][0]?.id:null,
       exchangeCounts:profile.exchange.day===dayKey()?profile.exchange.counts:{},
@@ -1231,7 +1509,11 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     frameBoxes=render(context,v,getArt);
     drawHomeGuide(context,v,cameraHint);
     context.restore();
-    host.gameClub?.(screen==='home'&&!panel&&!homeShowcase&&!posterMode&&!panorama.dragging&&!host.privacy?.needed&&frozen===null?clubRect(layout):null);
+    host.gameClub?.(saves.localOK&&screen==='home'&&!panel&&!homeShowcase&&!posterMode&&!panorama.dragging&&!host.privacy?.needed&&frozen===null?clubRect(layout):null);
+    if(host.feedbackButton){
+      const b=saves.localOK&&panel?.name==='suggestions'&&v.panelAge>=timing.card&&frozen===null&&!host.privacy?.needed&&frameBoxes.find(b=>b.action==='sendIdea');
+      host.feedbackButton(b?{left:Math.round(x+scale*b.x),top:Math.round(y+scale*b.y),width:Math.round(scale*b.w),height:Math.round(scale*b.h)}:null);
+    }
     if(host.privacy?.needed&&screen!=='splash')host.privacy.exposed();
   }
   function wakeBoard() {
@@ -1269,14 +1551,33 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       getArt('scenes/home.webp');
       if(t>=splashUntil){
         screen='home';
-        if(profile.cleared.length)host.publishRank(profile.cleared.length,totalStars(profile));
+        if(host.kind==='web'&&host.initialBook==='supplies'){
+          handle('shop');handle('shopTab','supplies');
+        }else if(host.kind==='web'&&host.initialBook==='friends')handle('growth');
+        else if(host.kind==='web'&&findSkin(host.initialSkin)){
+          const current=findSkin(host.initialSkin);
+          panel={name:'shop',page:0,tab:'skins',color:current.color||'yellow'};
+          preloadPack('line23',true);
+          if(!host.startInShop){
+            handle('previewSkin',current.id);
+            if(current.story||current.series==='dessert')panel.cap=4;
+          }
+        }
+        if(saves.localOK&&profile.cleared.length)host.publishRank(profile.cleared.length,totalStars(profile));
+        if(saves.status==='recovered')nudge('已从本机备份恢复 · 第 '+(run?.id||profile.next)+' 站',3600);
       }
     }
+    if(!saves.localOK){if(runTimer)runTimer.last=t;paint();return;}
     openPendingCard();
     const active=screen==='home'&&!panel&&!host.privacy?.needed&&frozen===null;
     if(active!==homeActive){
       homeActive=active;worldFx.reset();
       if(!active)panorama.cancel();
+      else {
+        // 回站后由还有礼物的伙伴接船，提示与点开后的领取页始终对应。
+        const {count,partners}=homeHearts(profile);
+        if(count&&!partners[boatPick].claimable)boatPick=partners.findIndex(a=>a.claimable);
+      }
     }
     if(active){
       if(!recommendationPreloaded&&host.recommend&&t>=splashUntil+1100){
@@ -1306,8 +1607,8 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         const next=buffered;buffered=null;
         if(next.attempt===attemptId&&t<=next.until)tool(next.name);
       }
-      if(complete&&!panel&&!adBusy)result();
-      idleClue(complete);
+      if(complete&&!panel&&!adBusy){if(hand)handDone();else result();}
+      if(!hand)idleClue(complete);
       if(complete&&!panel && state.status==='playing' && t-lastAction>2100){
         const id=visual.queues[visual.prefer][0];
         if(id!==undefined && idleRider!==id){idleRider=id;au.play('idle');}
@@ -1348,8 +1649,8 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       return b;
     }
   }
-  function onHomeScene(){return screen==='home'&&!panel&&!homeShowcase&&!host.privacy?.needed;}
-  function sceneHit(hit){return !hit||hit.action==='stationScene'||hit.action==='homeRider';}
+  function onHomeScene(){return saves.localOK&&screen==='home'&&!panel&&!homeShowcase&&!host.privacy?.needed;}
+  function sceneHit(hit){return !hit||hit.action==='stationScene'||hit.action==='homeRider'||hit.action==='boat';}
   function input(rawX,rawY,phase='tap',delta=0) {
     t=advanceClock();
     if(runTimer&&panel)runTimer.last=t;
@@ -1409,7 +1710,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(phase==='up'&&(first?.drag||first?.hit?.action!==hit?.action||first?.hit?.value!==hit?.value)){
       paint();return false;
     }
-    if(onHomeScene()&&sceneHit(hit)&&(phase==='tap'||first?.panoramic)){
+    if(onHomeScene()&&sceneHit(hit)&&hit?.action!=='boat'&&(phase==='tap'||first?.panoramic)){
       const paintedStation=!hit&&frameBoxes.some(box=>box.action==='stationScene')?profile.activeWorld:0;
       const priorMode=panorama.state.mode;
       const scene=panorama.tap(x,y,t,prefs.reduce,paintedStation);
@@ -1441,7 +1742,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   host.setupSharing?.(sharePayload,receiveCard);
   host.resize(guardGame('game.resize',()=>{fitCanvas();paint();}));
   host.hidden(guardGame('game.visibility',hidden=>{
-    if(hidden){pressed=null;decorVisit=null;stopFxSample();panorama.cancel();homeGuide.suspend();host.gameClub?.(null);}
+    if(hidden){pressed=null;decorVisit=null;stopFxSample();panorama.cancel();homeGuide.suspend();host.gameClub?.(null);host.feedbackButton?.(null);}
     if(hidden && frozen===null){
       loopGeneration++;homeActive=false;worldFx.reset();perf.setActive(false);
       pendingReply=null;frozen=host.clock();au.pause(true);if(screen==='game'&&state.status==='playing')remember(true);saves.write();
@@ -1452,10 +1753,12 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(screen==='splash')return;
     if(screen==='game'&&frozen===null)wakeBoard();
     if(host.privacy?.needed){if(key==='Escape')host.privacy.decide(false);return;}
+    if(!saves.localOK)return;
     if(key==='Escape'){
       if(panel?.name==='story')closeStory();
       else if(panel)panelExit();
       else if(magnetPick)handle('cancelMagnet');
+      else if(hand)handle(hand.design?'endDrive':'handBook');
       else if(screen==='game')showMap();
       else if(onHomeScene()){decorVisit=null;panorama.setMode('overview',t,prefs.reduce);}
     } else if((key==='Enter'||key===' ')&&screen==='home'&&!panel)start();

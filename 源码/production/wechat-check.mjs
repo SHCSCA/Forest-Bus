@@ -28,6 +28,7 @@ for(const profile of [
   const readOnly={getContext:()=>paint,get width(){return shared.width;},get height(){return shared.height;}};
   let listener,query,now=0,frame,hide,show,start,end,interruptionEnd,closeAd,adShown=0;
   const stored=new Map(),cloud=new Map();
+  let inboxVisible=false,inboxButtons=0,inboxStyle;
   let gesture=false,needsGesture=false,toneCount=0,permission=false,settingsReads=0,settingsOpens=0,clubVisible=false,clubCreations=0;
   const forbidden=[],photos=[],shares=[];
   let recommendationPages=0,recommendationLoads=0,recommendations=0,recommendFailure=false,closeRecommendation;
@@ -62,7 +63,11 @@ for(const profile of [
     get cloud(){forbidden.push('云开发');return {};},
     login(){forbidden.push('登录');},getUserInfo(){forbidden.push('主域头像');},createUserInfoButton(){forbidden.push('头像按钮');},
     request(){forbidden.push('业务网络');},shareAppMessage({title}){shares.push(title);},
-    createGameClubButton({style}){clubCreations++;clubStyle=style;return {style,show(){clubVisible=true;},hide(){clubVisible=false;}};},
+    createGameClubButton({style}){clubCreations++;clubStyle=style;clubVisible=true;return {style,show(){assert.ok(!clubVisible);clubVisible=true;},hide(){clubVisible=false;}};},
+    createFeedbackButton({style}){
+      inboxButtons++;inboxStyle=style;inboxVisible=true;
+      return {style,show(){assert.ok(!inboxVisible);inboxVisible=true;},hide(){inboxVisible=false;}};
+    },
     createCanvas:()=>canvas,createImage:()=>({}),createWebAudioContext:()=>audio,loadSubpackage:({success})=>success(),
     getWindowInfo:()=>({windowWidth:width,windowHeight:height,pixelRatio,safeArea}),
     getAppBaseInfo:()=>({SDKVersion:'3.8.6'}),
@@ -117,6 +122,20 @@ for(const profile of [
   for(const action of ['settings','shop']){touch(action);assert.equal(clubVisible,false);touch('close');assert.equal(clubVisible,true);}
   advance(1200);await turn();
   assert.equal(recommendationLoads,system==='iOS'?1:0);
+  const coffeeBefore=game.view().profile.energy.count;
+  touch('settings');touch('suggestions');advance(350);
+  assert.equal(inboxButtons,1);assert.ok(inboxVisible&&!clubVisible);
+  const send=target('sendIdea'),stage=game.view().stage;
+  assert.equal(inboxStyle.left,Math.round(stage.x+send.x*stage.scale));
+  assert.equal(inboxStyle.top,Math.round(send.y*stage.scale));
+  assert.ok(inboxStyle.top+inboxStyle.height<target('enterReceipt').y*stage.scale);
+  touch('enterReceipt');advance(250);
+  assert.equal(game.view().panel.name,'receipt');assert.ok(!inboxVisible);unobstructed('receipt');
+  for(let i=0;i<6;i++)touch('digit','0');
+  touch('claimReceipt');assert.match(game.view().panel.error,/不符/);
+  touch('close');advance(300);assert.ok(inboxVisible);assert.equal(inboxButtons,1);
+  touch('close');touch('close');assert.ok(!inboxVisible&&clubVisible);
+  assert.equal(game.view().profile.energy.count,coffeeBefore);
   touch('settings');
   assert.equal(recommendations,0);
   if(system==='iOS'){

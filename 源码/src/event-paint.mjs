@@ -23,23 +23,21 @@ export function drawGate(c,v,car){
   const u=v.reduce?1:easeOutBack(clamp(age/clock.gate));
   const from=flip?.from?1:0,tilt=flip?from+(Number(open)-from)*u:Number(open);
   c.save();c.translate(x,y);
-  if(car.dir==='left'||car.dir==='right')c.rotate(Math.PI/2);
-  rect(c,-16,-7,8,18,2,'#8c6344','#503925');
-  c.save();c.translate(-11,1);c.rotate(-58*Math.PI/180*tilt);
-  rect(c,0,-2.5,29,5,2,open?'#71a66b':'#ce7157','#664a39');
-  for(let i=4;i<27;i+=7)line(c,i,-1.5,i-2,1.6,'#fff2d8',1.6);
-  c.restore();
-  oval(c,-12,-8,5,5,'#614330');oval(c,-12,-8,3.5,3.5,open?'#8ae19b':'#ff7761');
+  rect(c,-11,-6,22,12,4,'#554531','#fff6d6',1);
+  oval(c,-5.5,0,3.6,3.6,open?'#8feb99':'#ff7365','#ffe8bf',.7);
+  c.save();c.translate(0,2);c.rotate(-.75*tilt);
+  line(c,0,0,8,0,'#fff4d8',3);
+  line(c,3.4,0,4.6,0,open?'#529e54':'#e46151',2.5);c.restore();
   const pulse=(age-clock.gateCatch)/clock.gateRing;
-  if(pulse>=0&&pulse<1&&!v.reduce){c.globalAlpha=1-pulse;ring(c,-12,-8,3+11*pulse,open?'#82d982':'#f3816e');}
+  if(pulse>=0&&pulse<1&&!v.reduce){c.globalAlpha=1-pulse;ring(c,-5.5,0,3+9*pulse,open?'#82d982':'#f3816e');}
   c.restore();
 }
 export function drawImpact(c,v,car){
   const p=gatePoint(v.level,car,v.stage),u=clamp((v.t-v.visual.bump.at)/clock.impact);
   c.save();c.globalAlpha=1-u*.8;
-  ring(c,p.x,p.y,6+16*u,'#e24a39',2.2);
-  star(c,p.x,p.y-2,18,10,'#ffd883','#b94831');
-  label(c,'!',p.x+7,p.y-10-(v.reduce?0:6*Math.sin(u*Math.PI)),21,'#aa2f24',{align:'center',bold:true});
+  ring(c,p.x,p.y,6+9*u,'#e24a39',2.2);
+  star(c,p.x+12,p.y-2,10,10,'#ffd883','#b94831');
+  label(c,'×',p.x+12,p.y-2,15,'#aa2f24',{align:'center',bold:true});
   c.restore();
 }
 export function drawVip(c,v){

@@ -1,11 +1,19 @@
-import {chapters} from './core.mjs';
+import {chapters,directions} from './core.mjs';
 import {clamp,width} from './layout.mjs';
 import {smooth} from './effects.mjs';
 import {drawCast,socialBeat,socialRole} from './actors.mjs';
 import {castNotes} from './station.mjs';
 import {vehicleSkin,vehicleArtwork,wearing} from './skins.mjs';
 import {coachEntrance,drawCoachCabin} from './coach-cabin.mjs';
-import {speech,skin,line,oval,paper,contain,themeAtmosphere,warm,arrow,label,art,rect,badgeMark,cover} from './paint-kit.mjs';
+import {coachBox,coachCabin} from './coach-geometry.mjs';
+import {sugarHeart} from './coach-effects.mjs';
+import {drawLivery} from './coach-livery.mjs';
+import {bunnyFace} from './bunny.mjs';
+import {storyFace} from './story-motion.mjs';
+import {jointCrest} from './joint-crest.mjs';
+import {honorPaint} from './honor.mjs';
+import {friendLivery} from './friend-livery.mjs';
+import {speech,skin,line,oval,paper,contain,themeAtmosphere,warm,label,art,rect,badgeMark,cover} from './paint-kit.mjs';
 
 export function headline(c,chapter,media,y=0,h=240) {
   c.fillStyle=themeAtmosphere[chapters.indexOf(chapter)];c.fillRect(0,y,width,h);
@@ -127,41 +135,44 @@ export function drawKeyToken(c,keyId,x,y,size=1,rotation=-.3) {
   c.restore();
 }
 
-function coachPlate(c,car,dir,w,h,vertical,lit) {
-  const palette=skin[car.color];
-  const x=vertical?w*.34:0,y=vertical?h*.06:h*.33;
-  const plateW=vertical?13.5:Math.min(w*.93,43),plateH=vertical?33:12;
-  rect(c,x-plateW/2,y-plateH/2,plateW,plateH,4,palette.line,lit?'#ffe282':'#fff8e6',lit?1.6:1);
-  badgeMark(c,car.color,vertical?x:x-plateW*.32,vertical?y-9.5:y,vertical?2.8:3.6);
-  arrow(c,x,y,dir,vertical?3.35:4.1,paper);
-  label(c,car.cap,vertical?x:x+plateW*.31,vertical?y+9.5:y+.25,9.8,paper,{align:'center',bold:true});
+function coachPlate(c,car,dir,h,lit,hidden=false,offset=0) {
+  const ink=hidden?warm:skin[car.color].line,[dx,dy]=directions[dir];
+  const compact=offset!==0&&car.cap!==6;
+  c.save();c.translate(offset,-h*.5+7.7);
+  rect(c,hidden?-9:compact?-16:-19,-7.5,hidden?28:compact?32:38,15,7,lit?'#ffe391':'#fffbed','#412e22',1.1);
+  if(!hidden){
+    const x=compact?-10.75:-12.8,r=compact?3.6:5.15;
+    oval(c,x,0,r,r,ink);
+    badgeMark(c,car.color,x,0,compact?2.6:3.5,'#fffdf4');
+  }
+  rect(c,compact?6:7,-6.3,compact?9:11,12.6,compact?4:5,ink);
+  label(c,hidden?'?':car.cap,compact?10.5:12.5,.35,10.5,'#fffdf6',{align:'center',bold:true});
+  c.translate(-.55,0);c.rotate(Math.atan2(dy,dx));
+  c.beginPath();c.moveTo(-5.9,-1.7);c.lineTo(0,-1.7);c.lineTo(0,-5.05);
+  c.lineTo(6.08,0);c.lineTo(0,5.05);c.lineTo(0,1.7);c.lineTo(-5.9,1.7);c.closePath();
+  c.lineJoin='round';c.lineWidth=.55;c.fillStyle=c.strokeStyle='#271d16';c.fill();c.stroke();c.restore();
 }
 
-function coachBox(img,cap,w,h,plate=false,vertical=false) {
-  const sidePlate=plate&&vertical;
-  const slotH=plate&&!vertical?h*.94-12:h*(sidePlate&&cap===2?.73:.93);
-  const widthFactor=sidePlate?.68:plate&&cap===2?.74:.96;
-  const scale=Math.min(w*widthFactor/img.width,Math.max(1,slotH)/img.height);
-  const cw=img.width*scale,ch=img.height*scale;
-  return {x:-cw/2-(sidePlate?w*.13:0),y:-ch/2-(plate&&!vertical?6:0),w:cw,h:ch};
-}
-
-function matchingCoach(c,media,car,equipped,dir) {
-  const key=vehicleArtwork(vehicleSkin(equipped,car.color),car.cap,dir);
+function matchingCoach(c,media,car,design,dir) {
+  const key=vehicleArtwork(design,car.cap,dir);
   return key?art(c,media,key):null;
 }
 
-export function coachDoorAtBay(c,media,car,bay,equipped,stretch=1) {
-  const img=matchingCoach(c,media,car,equipped,'right');
+export function coachDoorAtBay(c,media,car,bay,equipped,stretch=1,friend=false) {
+  const design=friend?null:vehicleSkin(equipped,car.color),original=friend||design?.color&&!design.artwork;
+  const img=original?art(c,media,'vehicles/'+car.cap+'-right-'+car.color+'.webp'):matchingCoach(c,media,car,design,'right');
   if(!img?.width||!img.height)return {x:bay.x+12,y:bay.y+1};
-  const door=coachEntrance(coachBox(img,car.cap,58,54),car.color,car.cap);
-  return {x:bay.x-door.x*(1+.28*(1-stretch)),y:bay.y+9+54*.22*(1-stretch)+door.y*stretch};
+  const h=58*img.height/img.width;
+  const box=original?{x:-29,y:-h*.5,w:58,h}:coachBox(img,car,'right',58,54,design?.story);
+  const door=coachEntrance(box,car.color,car.cap,original,design?.story);
+  return {x:bay.x+((original||design?.story)?door.x:-door.x)*(1+.28*(1-stretch)),y:bay.y+9+54*.22*(1-stretch)+door.y*stretch};
 }
 
 function lockChain(c,shown,shownH,keyId,rattle){
   const [,glint,edge]=keyMetal[keyId]??keyMetal[1];
-  const spread=clamp(shown*.34,10,23),low=clamp(shownH*.10,2.5,7);
+  const spread=clamp(shown*.34,10,23),low=shownH<40?8:clamp(shownH*.10,5,7);
   c.save();c.translate(0,low);c.rotate(rattle);
+  if(shownH<40)c.scale(.87,.79);
   const count=spread>15?7:5;
   for(let i=0;i<count;i++){
     const u=i/(count-1),x=(2*u-1)*spread,y=-3-6*Math.abs(2*u-1);
@@ -176,80 +187,101 @@ function lockChain(c,shown,shownH,keyId,rattle){
   c.restore();
 }
 
-export function bus(c,media,car,x,y,w,h,{hidden=false,rot,scale=1,stretch=1,lean=0,lit=false,load,doorOpen=0,seatLight=false,exclusive=false,curtain,garage,plain=false,crown=0,shineAt,equipped,keyId,chainId,chainRattle=0}={}) {
+export function bus(c,media,car,x,y,w,h,{hidden=false,rot,scale=1,stretch=1,lean=0,lit=false,load,doorOpen=0,seatLight=false,exclusive=false,curtain,garage,plain=false,crown=0,shineAt,equipped,honor=0,friend=false,keyId,chainId,chainRattle=0}={}) {
   const dir=rot||car.dir, atlasDir=dir==='left'?'right':dir;
   c.save();c.translate(x,y);c.rotate(lean);c.scale(scale,scale);
   if(garage!==undefined)c.translate(0,-(1-garage)*h*.55);
   c.translate(0,h*.22*(1-stretch));c.scale(1.0+.28*(1-stretch),stretch);
+  const plate=load===undefined&&!exclusive&&!plain;
   if(hidden) {
     cloth(c,media,car,w,h,dir);
-    label(c,'?',0,-1,Math.min(15,h*.43),'#654225',{align:'center',bold:true});
-    arrow(c,w*.28,h*.21,dir,4,warm);
+    if(chainId)lockChain(c,w,h,chainId,chainRattle);
+    if(plate)coachPlate(c,car,dir,h,lit,true);
+    else label(c,'?',0,-1,Math.min(15,h*.43),'#654225',{align:'center',bold:true});
     c.restore();return;
   }
-  const coach=matchingCoach(c,media,car,equipped,dir);
+  const design=friend?null:vehicleSkin(equipped,car.color),coach=matchingCoach(c,media,car,design,dir);
   const custom=Boolean(coach?.width&&coach.height);
-  const number=load===undefined&&!exclusive;
-  const customPlate=custom&&number&&!plain;
   const vertical=dir==='up'||dir==='down';
-  // Six-seaters still occupy both cells when the painted body is short.
-  if(custom&&car.cap===6&&number&&!plain){
-    const palette=skin[car.color];
-    rect(c,-w*.48,-h*.48,w*.96,h*.96,8,palette.base+'34',palette.line+'9e',1);
-  }
+  // 短屏横车把方向牌靠车尾放，给车头的双眼留白。箭头路径、字号和车身坐标不变。
+  const rear=plate&&(friend||custom&&design.story)&&!vertical?-directions[dir][0]:0;
+  const inset=rear&&!design?.bunny?10:8;
   const sprite=custom?coach:art(c,media,'vehicles/'+car.cap+'-'+atlasDir+'-'+car.color+'.webp');
-  const box=custom?coachBox(coach,car.cap,w,h,customPlate,vertical):null;
-  const pictureTop=box?.y??-h/2;
-  if(box)oval(c,box.x+box.w*.5,box.y+box.h,box.w*.44,2,'#261d1a2c');
-  else oval(c,0,h*.29,w*.40,h*.12,'#261d1a36');
+  const box=custom?coachBox(coach,car,dir,w,h,design.story):null;
+  oval(c,0,h*.29,w*.40,h*.12,'#261d1a36');
   let shown=w*.7,shownH=h;
   c.save();
-  if(custom?dir==='right':dir==='left')c.scale(-1,1);
+  if(custom&&!design.story?dir==='right':dir==='left')c.scale(-1,1);
   if(box){
     c.drawImage(coach,box.x,box.y,box.w,box.h);
     shown=box.w;shownH=box.h;
-    if(!vertical&&load!==undefined)drawCoachCabin(c,media,coach,box,car.color,car.cap,load,doorOpen,seatLight);
+    // 停靠时仅在空车的侧窗里点亮糖心，载客后让出乘客窗口。
+    if(design.bunny){
+      if(shineAt!==undefined)bunnyFace(c,box,car.cap,dir,shineAt,seatLight,Number(car.id)||0);
+    }else if(design.story){
+      if(shineAt!==undefined)storyFace(c,box,car,dir,shineAt,seatLight);
+    }else if(!vertical&&!load){
+      const time=shineAt===undefined?0:shineAt*.004+(Number(car.id)||0);
+      const rows=coachCabin(car.color,car.cap).rows;
+      const [a,b,u,v,...seats]=rows[rows.length-1];
+      c.save();c.globalCompositeOperation='source-atop';
+      c.beginPath();c.rect(box.x+a*shown,box.y+b*shownH,u*shown,v*shownH);c.clip();
+      seats.forEach((sx,i)=>{
+        const pulse=Math.sin(time-i*1.54);
+        const cx=box.x+sx*shown,cy=box.y+(b+v*(.49-.066*pulse))*shownH;
+        sugarHeart(c,cx,cy,v*shownH*(.29+.07*pulse));
+      });
+      c.restore();
+    }
+    if(!vertical&&load!==undefined)drawCoachCabin(c,media,coach,box,car.color,car.cap,load,doorOpen,seatLight,false,design.story);
   }else if(contain(c,sprite,-w/2,-h/2,w,h)) {
     shown=Math.min(w,h*sprite.width/sprite.height);
     shownH=Math.min(h,w*sprite.height/sprite.width);
+    if(friend||design?.color&&!design.artwork){
+      const phase=shineAt===undefined?0:shineAt*.001+(Number(car.id)||0)*.317;
+      if(friend)friendLivery(c,car,dir,shown,shownH,shineAt,plate);
+      else drawLivery(c,design,car.cap,dir,shown,shownH,phase,plate);
+      if(!vertical&&load!==undefined)drawCoachCabin(c,media,sprite,{x:-shown*.5,y:-shownH*.5,w:shown,h:shownH},
+        car.color,car.cap,load,doorOpen,seatLight,true);
+    }
   }else {
     rect(c,-w*.40,-h*.44,w*.8,h*.88,8,skin[car.color].base,warm,1.3);
     rect(c,-w*.29,-h*.30,w*.58,h*.28,3,'#6b8491');
   }
   c.restore();
+  if(honor)honorPaint(c,car,dir,shown,shownH,honor,shineAt);
   if(wearing(equipped,'crown')){
-    const y=-shownH*.31;
-    rect(c,-9,y-2,18,5.4,2,'#f3dfb8','#72543c',.7);
-    rect(c,-7.6,y-.9,7.3,3.2,1.2,'#e78fa8');
-    rect(c,.3,y-.9,7.3,3.2,1.2,'#68a585');
+    const dx=(friend||design?.story)&&!vertical?-directions[dir][0]*shown*(friend?.16:.09):0;
+    const down=dir==='down',tall=car.cap===6;
+    let size,y;
+    if(friend&&!vertical&&tall&&load!==undefined){
+      size=shownH*.061;y=.004;
+    }else if(friend&&down){
+      size=Math.min(shown*.129,shownH*.073);
+      y=shownH<42?.043:-.085;
+    }else if(dir==='up'&&(friend||design?.story)){
+      // 单层车贴后窗，双层车贴下层后窗，避开顶牌、蝴蝶结和尾灯。
+      size=shownH*(car.cap===2?.065:.071);
+      // 最密的七排棋盘只有约 33 像素高。随车高连续下移，避免贴住固定高度的顶牌。
+      const tight=clamp((38-shownH)/5);
+      y=tall?.107:car.cap===2?.035+.032*tight:.056+.016*tight;
+    }else{
+      size=vertical?Math.min(shown*.171,shownH*(down&&!tall?.092:.119)):Math.min(shown*.095,shownH*.138);
+      y=down?(tall?-.168:.366):vertical?(tall?.09:.122):.221;
+    }
+    c.save();c.globalCompositeOperation='source-atop';
+    jointCrest(c,media,dx,shownH*y,size,shineAt);
+    c.restore();
   }
-  const pad=(dir==='up'||dir==='down')?-h*.20:-h*.22;
-  const roofY=custom?pictureTop+5:Math.min(-shownH*.40,pad-6.8);
   if(car.cap===6&&crown>=3&&(curtain===undefined||curtain>=1)){
-    const roofX=load!==undefined?-16.5:-Math.min(14,shown*.24);
-    roofCrown(c,custom?Math.min(16,w*.28):roofX,roofY,crown,shineAt);
+    const x=plate?(vertical?w*.5-11:rear?rear*(31+inset):-31):-16.5;
+    const y=!plate?Math.max(-16,5-shownH*.42):vertical&&chainId?h*.5-3:(vertical?33:16)-h*.5;
+    roofCrown(c,x,y,crown,shineAt);
   }
   if(chainId)lockChain(c,shown,shownH,chainId,chainRattle);
-  if(customPlate)coachPlate(c,car,dir,w,h,vertical,lit);
-  else if(!plain&&!custom){
-    const tagW=Math.min(exclusive?24:26,Math.max(16,shown));
-    const separate=load===undefined&&!exclusive;
-    const badge=clamp(h*.18,6,8.8);
-    const shift=separate?badge*.68:0;
-    rect(c,-tagW/2-shift,pad-4.6,tagW,9.2,2.5,lit?'#fff2a3':'#fff8e9','#63452f',.95);
-    badgeMark(c,car.color,-tagW*.24-shift,pad,2.45,skin[car.color].line);
-    arrow(c,tagW*.20-shift,pad,dir,Math.min(4.15,tagW*.25),warm);
-    if(separate){
-      const bx=tagW*.50+badge*.18;
-      oval(c,bx+1,pad+1,badge+1.6,badge+1.6,warm);
-      oval(c,bx,pad,badge,badge,car.cap===6?'#ffe596':'#fff8e7');
-      label(c,car.cap,bx,pad+.25,badge*1.36,warm,{align:'center',bold:true});
-    }
-  }
   if(keyId){
     const bob=shineAt===undefined?0:Math.sin(shineAt*.006+keyId)*.95;
-    const keyX=custom?-Math.min(13,shown*.24):0;
-    const keyY=(custom?pictureTop+5:Math.min(-shownH*.37,pad-9.5))+bob;
+    const keyX=w*.5-11,keyY=h*.5-7+bob;
     oval(c,keyX,keyY,10,5.8,keyId===1?'#8d5a26e8':'#355b67e8');
     drawKeyToken(c,keyId,keyX,keyY,.86,-.31+bob*.21);
   }
@@ -259,5 +291,6 @@ export function bus(c,media,car,x,y,w,h,{hidden=false,rot,scale=1,stretch=1,lean
     c.scale(1+curtain*.13,1-curtain*.52);
     cloth(c,media,car,w,h,dir);c.restore();
   }
+  if(plate)coachPlate(c,car,dir,h,lit,false,rear*(car.cap===6?inset:10.5));
   c.restore();
 }

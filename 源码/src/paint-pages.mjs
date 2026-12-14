@@ -2,15 +2,18 @@ import {boxCount,totalStars} from './journey.mjs';
 import {releaseConfig} from './release-config.mjs';
 import {coachConfig} from './coach-config.mjs';
 import {memories,memoriesPerPage,supplies} from './catalog.mjs';
-import {chapters,pilotFirst} from './core.mjs';
+import {chapters,pilotFirst,colors} from './core.mjs';
 import {clamp,mapEnd,mapNode,width} from './layout.mjs';
 import {smooth} from './effects.mjs';
 import {inventoryCount,stationStars} from './station.mjs';
 import {decorShelf,decorStatus} from './decor-scene.mjs';
-import {busSkins,coachPortrait,skinStatus,wearing} from './skins.mjs';
-import {line,cream,button,oval,contain,warm,label,art,pictogram,rect,cover,hint,round,forest} from './paint-kit.mjs';
+import {busSkins,skinStatus,skinRequirement,wearing} from './skins.mjs';
+import {skin,line,cream,button,oval,contain,warm,label,art,pictogram,rect,cover,hint,round,forest} from './paint-kit.mjs';
 import {bus,headline,actor} from './paint-sprites.mjs';
 import {ticket} from './paint-yard.mjs';
+import {paradeArt,jointArt} from './coach-parade.mjs';
+import {bookHeader,bookButton,ink,inkSoft,leaf} from './book-ui.mjs';
+import {supplyIcon} from './supply-art.mjs';
 
 export function pageTop(c,media,view,name,caption) {
   const {hitboxes,stage}=view;
@@ -113,45 +116,66 @@ export function mapPage(c,media,v) {
   const max=mapEnd(stage,levels.length);
   if(max) {const rail=bottom-top-27;rect(c,365,top+13,3,rail,1.4,'#f0e4bc');rect(c,365,top+13+(rail-36)*clamp(panel.scroll/max),3,36,1.4,'#976941');}
 }
-export function skinControl(profile,id) {
+export function skinControl(profile,id,friend=false) {
   const status=skinStatus(profile,id);
-  if(wearing(profile.skins.equippedByColor,id))return {label:'卸下',action:'skinEquip',kind:'main'};
+  if(status.choice)return {label:'免费领取',action:'skinEquip',kind:'hot'};
+  if(!friend&&wearing(profile.skins.equippedByColor,id))return {label:'卸下',action:'skinEquip',kind:'main'};
   if(status.available)return {label:'穿戴',action:'skinEquip',kind:'cream'};
   if(status.price&&profile.tickets>=status.price)return {label:status.price+' 票',action:'skinBuy',kind:'cream'};
   return {label:status.price?status.price+' 票':'待解锁',action:null,kind:'silent'};
 }
 
-export function drawSkinArtwork(c,media,design,x,y,w,h) {
+export function drawSkinArtwork(c,media,design,x,y,w,h,ms,model) {
   rect(c,x,y,w,h,7,design.tint);
-  if(design.id==='crown'){
-    bus(c,media,{cap:4,color:'green',dir:'right'},x+w*.28,y+h*.39,w*.48,h*.68,{plain:true,equipped:'crown'});
-    bus(c,media,{cap:4,color:'purple',dir:'left'},x+w*.72,y+h*.63,w*.48,h*.68,{plain:true,equipped:'crown'});
-    return true;
-  }
-  const portrait=art(c,media,coachPortrait(design));
-  c.save();round(c,x,y,w,h,7);c.clip();
-  const ready=contain(c,portrait?.width?portrait:art(c,media,design.artwork),x,y,w,h);
-  c.restore();return ready;
+  if(design.id==='crown')return jointArt(c,media,x,y,w,h,ms,model?.pair);
+  return paradeArt(c,media,design,x,y,w,h,ms,model);
 }
 
 function shopSkins(c,media,v,listY) {
-  const {profile,stage,hitboxes}=v;
-  const pitch=Math.min(84,(stage.dock-listY-7)/busSkins.length);
-  busSkins.forEach((design,i)=>{
-    const y=listY+i*pitch,mid=y+(pitch-6)/2;
-    const control=skinControl(profile,design.id);
-    rect(c,19,y,337,pitch-6,8,control.kind==='main'?'#dfe9cc':'#fff6e3','#a78a63');
-    drawSkinArtwork(c,media,design,25,y+4,84,pitch-14);
-    hitboxes.push({x:21,y:y+2,w:235,h:pitch-10,action:'previewSkin',value:design.id});
-    label(c,design.name,119,mid-9,13,warm,{bold:true,max:138});
-    label(c,design.requirement,119,mid+11,10,hint,{max:138});
-    button(c,hitboxes,control.label,264,mid-14,77,28,control.action,design.id,control.kind);
+  const {profile,stage,hitboxes,panel}=v,color=panel.color||'red';
+  for(const [i,key] of colors.entries()){
+    const x=19+i*68,on=color===key;
+    if(on)rect(c,x,listY+2,64,36,16,skin[key].line);
+    oval(c,x+13,listY+20,5,5,skin[key].base);
+    label(c,['红车','蓝车','黄车','绿车','紫车'][i],x+38,listY+20,13,on?'#fff':ink,{bold:on,align:'center'});
+    if(skinStatus(profile,'trail-'+key).choice)oval(c,x+58,listY+5,4,4,'#edb140');
+    hitboxes.push({x,y:listY,w:64,h:40,action:'skinColor',value:key});
+  }
+  const designs=['trail','dessert','night','badge'].map(series=>busSkins.find(s=>s.series===series&&(!s.color||s.color===color)));
+  const first=color==='green'?11:color==='purple'?61:1;
+  let next;
+  for(let n=Math.max(profile.next,first);n<=v.levels.length;n++){
+    const l=v.levels[n-1];
+    if(l.vehicles.some(c=>c.color===color)||l.garages.some(g=>g.stock.some(c=>c.color===color))){next=l;break;}
+  }
+  const count=designs.filter(s=>s.color&&profile.skins.unlocked.includes(s.id)).length;
+  label(c,skin[color].route+' · 已收集 '+count+'/3',21,listY+60,12,forest,{bold:true});
+  label(c,'第 '+first+' 站首发'+(next?' · 下次出场 '+next.id+' 站':''),354,listY+60,11,hint,{align:'right'});
+  const pitch=Math.min(134,(stage.dock-listY-77)/4);
+  designs.forEach((design,i)=>{
+    const y=listY+77+i*pitch,mid=y+(pitch-7)/2;
+    const friend=v.friends?.[design.color],control=skinControl(profile,design.id,friend);
+    const tint=['#447255','#416188','#705080','#916632'][i];
+    const special=i===2;
+    rect(c,19,y+1.5,337,pitch-7,15,'#ae92601a');
+    rect(c,19,y,337,pitch-7,15,'#fffefa');
+    drawSkinArtwork(c,media,design,26,y+7,88,pitch-21,v.reduce?undefined:v.t);
+    hitboxes.push({x:20,y,w:336,h:pitch-7,action:'previewSkin',value:design.id});
+    const shift=Math.min(21,(pitch-7)*.274);
+    label(c,design.name,125,mid-shift,14.5,ink,{bold:true,max:138});
+    label(c,design.rarity+' · '+(special?design.motif:['林间邮班','奶油甜品屋','','五色叠穿'][i]),125,mid,11.3,tint,{bold:true,max:135});
+    label(c,skinRequirement(profile,design,friend),125,mid+shift,11,inkSoft,{max:218});
+    bookButton(c,v,control.action?control.label:'查看',269,mid-26,77,34,control.action||'previewSkin',design.id,control.kind==='main'||control.kind==='hot'?'main':'minor');
   });
-  const y=pageFooter(c,stage);
+  const y=stage.dock+11;
   if(v.linePackState==='failed'){
-    button(c,hitboxes,'重试车皮素材',76,y,223,30,'linePackRetry');
-  }else label(c,v.kind==='wechat'&&v.linePackState==='loading'?'正在下载车皮素材…':'点插画看大图 · 五种颜色可分别穿戴',
-    width/2,y+14,11,hint,{align:'center'});
+    bookButton(c,v,'重试车皮素材',76,y,223,34,'linePackRetry');
+  }else{
+    const count=busSkins.filter(s=>s.color&&profile.skins.unlocked.includes(s.id)).length;
+    label(c,v.kind==='wechat'&&v.linePackState==='loading'?'下载车皮中…':'五色收集 '+count+'/15',19,y+15,11.6,forest,{bold:true});
+    bookButton(c,v,v.friends?.[color]?'伙伴车已穿戴':'伙伴专属车',122,y-2,120,36,'friendCar',colors.indexOf(color),v.friends?.[color]?'main':'minor');
+    bookButton(c,v,'荣誉车衣',249,y-2,107,36,'growth',3,'minor');
+  }
 }
 
 export function drawDecorThumbnail(c,media,id,x,y,w,h) {
@@ -166,24 +190,28 @@ export function drawDecorThumbnail(c,media,id,x,y,w,h) {
 export function shopPage(c,media,v) {
   const stars=stationStars(v.profile.owned);
   const station=v.profile.activeWorld===2?'樱川温泉':'森光湖畔';
-  const top=pageTop(c,media,v,v.panel.tab==='decor'?station+'装扮':v.panel.tab==='skins'?coachConfig.collection:'装扮车皮',
-    v.profile.tickets+' 张车票'+(stars?' · '+stars+' 星 · 通关额外 '+(stars*5)+'%':''))+8;
   const {hitboxes,panel,profile,stage}=v;
   const options=[['车站收藏','decor'],['巴士车皮','skins'],['调度补给','supplies']];
-  options.forEach(([title,id],i)=>button(c,hitboxes,title,19+i*114,top,109,34,'shopTab',id,panel.tab===id?'main':'cream'));
-  const listY=top+44;
+  const title=panel.tab==='decor'?station+'装扮':panel.tab==='skins'?coachConfig.collection:'车站商店';
+  const balance='持有 '+profile.tickets+' 张车票'+(stars&&panel.tab==='decor'?' · '+stars+' 星 · 通关额外 '+(stars*5)+'%':'');
+  const listY=bookHeader(c,v,title,options,'shopTab',panel.tab,balance)+13;
   if(panel.tab==='skins'){shopSkins(c,media,v,listY);return;}
   if(panel.tab==='supplies'){
-    const pitch=clamp((stage.dock-listY-14)/4,64,102);
+    const pitch=clamp((stage.h-stage.bottom-listY-47)/4,87,129);
+    const gutter=Math.min(14,pitch*.104);
     for(const [i,[key,item]] of Object.entries(supplies).entries()){
-      const y=listY+i*pitch,left=item.limit-(v.exchangeCounts[key]??0);
-      rect(c,18,y,339,pitch-9,10,'#fff7e1','#ae8a60');
-      pictogram(c,key==='bay'?'lock':key,39,y+21,'#8c5934',9);
-      label(c,item.title+' ×'+inventoryCount(profile,key),57,y+19,13,warm,{bold:true,max:185});
-      label(c,item.detail,34,y+39,10,'#6f593e',{max:206});
-      label(c,'今日剩余 '+Math.max(0,left)+' 次',34,y+54,9,forest,{max:206});
-      button(c,hitboxes,item.price+' 票',249,y+14,93,32,left>0?'exchange':null,key,left>0&&profile.tickets>=item.price?'main':'silent');
+      const y=listY+i*pitch,left=item.limit-(v.exchangeCounts[key]??0),height=pitch-gutter,cy=y+height/2;
+      rect(c,17,y+2,341,height,17,'#ae92601a');
+      rect(c,17,y,341,height,17,'#fffefa');
+      supplyIcon(c,key,57,cy,Math.min(60,height*.66));
+      label(c,item.title,98,cy-22,15.5,ink,{bold:true});
+      label(c,'× '+inventoryCount(profile,key),105+item.title.length*15.5,cy-22,12,inkSoft,{max:63});
+      label(c,item.detail,98,cy+1,11.7,inkSoft,{max:163});
+      label(c,left>0?'今日可兑 '+left+' 次':'明天可再兑换',98,cy+22,11.3,left>0?leaf:inkSoft);
+      bookButton(c,v,left>0?item.price+' 票':'已兑完',266,cy-18,80,36,left>0?'exchange':null,key,
+        left>0&&profile.tickets>=item.price?'main':'muted');
     }
+    label(c,v.toast||'每天零点恢复兑换次数',187.5,listY+pitch*4+12,v.toast?13:11.5,v.toast?leaf:inkSoft,{align:'center',bold:!!v.toast,max:330});
     return;
   }
   const shelf=decorShelf(profile.activeWorld),pages=Math.ceil(shelf.length/5),page=clamp(panel.page,0,pages-1);
@@ -191,22 +219,23 @@ export function shopPage(c,media,v) {
   shelf.slice(page*5,page*5+5).forEach(({id:i,name,price},j)=>{
     const y=listY+j*pitch,mid=y+cardH/2;
     const own=profile.owned.includes(i);
-    rect(c,19,y,337,cardH,8,'#fff6e3','#a78a63');
+    rect(c,19,y+1.5,337,cardH,15,'#ae92601a');
+    rect(c,19,y,337,cardH,15,'#fffefa');
     drawDecorThumbnail(c,media,i,25,y+5,72,cardH-10);
     hitboxes.push({x:21,y:y+2,w:203,h:cardH-4,action:'previewDecor',value:i});
     const {occupant,on,area}=decorStatus(profile,i);
-    label(c,name,103,mid-9,13,warm,{bold:true,max:119});
+    label(c,name,103,mid-9,14,ink,{bold:true,max:119});
     label(c,area,103,mid+10,11,on?forest:hint,{max:116});
     if(own&&on){
-      button(c,hitboxes,'去看看',229,mid-16,64,32,'locateDecor',i,'main');
-      button(c,hitboxes,'收起',299,mid-16,46,32,'removeDecor',i,'cream');
-    }else if(own)button(c,hitboxes,occupant?'替换摆上':'摆上',258,mid-16,85,32,'placeDecor',i,'main');
-    else button(c,hitboxes,price+' 票',258,mid-16,85,32,'previewDecor',i,profile.tickets>=price?'main':'cream');
+      bookButton(c,v,'去看看',229,mid-17,64,34,'locateDecor',i);
+      bookButton(c,v,'收起',299,mid-17,46,34,'removeDecor',i,'minor');
+    }else if(own)bookButton(c,v,occupant?'替换摆上':'摆上',258,mid-17,85,34,'placeDecor',i);
+    else bookButton(c,v,price+' 票',258,mid-17,85,34,'previewDecor',i,profile.tickets>=price?'main':'minor');
   });
-  const footer=pageFooter(c,stage);
-  button(c,hitboxes,'上一页',36,footer,96,42,page>0?'shopPage':null,-1,page>0?'cream':'silent');
+  const footer=stage.dock+12;
+  bookButton(c,v,'上一页',36,footer,96,42,page>0?'shopPage':null,-1,page>0?'minor':'muted');
   label(c,(page+1)+' / '+pages,width/2,footer+21,12,warm,{align:'center'});
-  button(c,hitboxes,'下一页',width-132,footer,96,42,page<pages-1?'shopPage':null,1,page<pages-1?'cream':'silent');
+  bookButton(c,v,'下一页',width-132,footer,96,42,page<pages-1?'shopPage':null,1,page<pages-1?'minor':'muted');
 }
 function albumMark(c,key,x,y) {
   const ink='#8e6947';

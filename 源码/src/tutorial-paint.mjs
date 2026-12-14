@@ -1,7 +1,7 @@
 import {activeCars,directions,passenger,vehicle} from './core.mjs';
 import {releaseConfig} from './release-config.mjs';
 import {clamp} from './layout.mjs';
-import {area,bayPos,gatePoint,parkPos,queuePos} from './board-layout.mjs';
+import {area,bayPos,gatePoint,keyPoint,parkPos,queuePos} from './board-layout.mjs';
 import {arrow,label,line,oval,rect} from './paint-kit.mjs';
 
 const center={align:'center',bold:true};
@@ -17,7 +17,7 @@ function carGlow(c,v,car,point,color){
   outline(c,point,a.w*(car.cap===6&&dx?1.01:.51),a.h*(car.cap===6&&dy?1.01:.52),color);
 }
 function chainArc(c,key,locked,time,reduce,stars=false){
-  const x0=key.x,y0=key.y-18,x2=locked.x,y2=locked.y-7;
+  const x0=key.x,y0=key.y,x2=locked.x,y2=locked.y;
   const dx=x2-x0,dy=y2-y0,bend=Math.min(53,24+Math.hypot(dx,dy)*.15),middleX=(x0+x2)/2;
   const vertical=Math.abs(dy)>Math.abs(dx);
   const x1=middleX+(vertical?(middleX<187.5?bend:-bend):0);
@@ -48,7 +48,7 @@ function spotlight(c,v,step,alpha){
   c.setLineDash([5,6]);c.lineDashOffset=v.reduce?0:-v.t/48;
   c.strokeStyle='#ffe49a';c.lineWidth=2.4;c.beginPath();c.moveTo(ticket.x+17,ticket.y+7);
   c.quadraticCurveTo(163,ticket.y+5,car.x,car.y-16);c.stroke();c.setLineDash([]);
-  const y=car.y-20+(v.reduce?0:6*Math.sin(2*Math.PI*v.t/releaseConfig.timing.paw));
+  const y=car.y+8+(v.reduce?0:3*Math.sin(2*Math.PI*v.t/releaseConfig.timing.paw));
   oval(c,car.x,y,8,6,'#71462f');oval(c,car.x,y-1,6,4,'#ffdc9f');
   for(let i=0;i<3;i++){oval(c,car.x+(i-1)*5,y-8+(i===1?-2:0),2.8,3.6,'#ffe2aa');}
   bubble(c,car,step.text,v.stage);c.restore();
@@ -91,7 +91,7 @@ export function drawMechanicHint(c,v){
       const key=board.find(car=>car.keyId===locked.lockKey);
       if(!key)continue;
       const from=parkPos(v.level,key,v.stage),to=parkPos(v.level,locked,v.stage);
-      if(age<1800)chainArc(c,from,to,age,v.reduce);
+      if(age<1800)chainArc(c,keyPoint(v.level,key,v.stage),to,age,v.reduce);
       carGlow(c,v,key,from,'#38c172');carGlow(c,v,locked,to,'#f6c445');
     }
   }else if(k==='dual'){
@@ -104,11 +104,11 @@ export function drawMechanicHint(c,v){
     const i=v.visual.queues[0].findIndex(id=>{const p=passenger(v.level,id);return k==='pair'?p.pair!==undefined:p.vip;});
     if(i>=0&&i<8){const p=queuePos(v.level,0,i,v.stage);outline(c,{x:p.x+(k==='pair'?22:0),y:v.stage.ticketY},k==='pair'?42:21,12,'#c68b1c');}
   }else if(k==='garage'){
-    const g=v.level.garages[0];if(g){const x=a.x+(g.x+.5)*a.w,y=a.y+(g.y+.5)*a.h;c.setLineDash([4,4]);rect(c,x-a.w*.47,y-a.h*.47,a.w*.94,a.h*.94,5,null,'#599666',2);arrow(c,x,y-8,g.dir,9,'#4b865b');}
+    const g=v.level.garages[0];if(g){const x=a.x+(g.x+.5)*a.w,y=a.y+(g.y+.5)*a.h;c.setLineDash([4,4]);rect(c,x-a.w*.47,y-a.h*.47,a.w*.94,a.h*.94,5,null,'#599666',2);}
   }else{
     const car=board.find(car=>k==='gate'?car.gate!==undefined:k==='double'?car.cap===6:car.blind);
     if(car){const p=k==='gate'?gatePoint(v.level,car,v.stage):parkPos(v.level,car,v.stage);
-      outline(c,p,k==='gate'?23:a.w*(car.cap===6&&directions[car.dir][0]?1:.53),k==='gate'?19:a.h*(car.cap===6&&directions[car.dir][1]?1:.55),'#61a66a');}
+      outline(c,p,k==='gate'?14:a.w*(car.cap===6&&directions[car.dir][0]?1:.53),k==='gate'?9:a.h*(car.cap===6&&directions[car.dir][1]?1:.55),'#61a66a');}
   }
   c.restore();
 }
@@ -119,7 +119,7 @@ export function drawPreview(c,v){
     const key=vehicle(v.level,s.blocked.keyCar);
     if(key){
       const from=parkPos(v.level,key,v.stage),age=s.age??0;
-      chainArc(c,from,start,age,v.reduce,true);
+      chainArc(c,keyPoint(v.level,key,v.stage),start,age,v.reduce,true);
       c.save();c.globalAlpha=v.reduce?1:.76+.24*Math.cos(age*.009);
       carGlow(c,v,key,from,'#f6c445');carGlow(c,v,s.car,start,'#f6c445');c.restore();
     }
@@ -137,11 +137,12 @@ export function drawPreview(c,v){
     end=bayPos(s.slot,v.stage);
   }
   c.stroke();c.setLineDash([]);
-  if(s.blocked?.cause==='gate')outline(c,end,18,16,'#cf7369');
+  if(s.blocked?.cause==='gate')outline(c,end,14,9,'#cf7369');
   else{
     const other=s.blocked&&vehicle(v.level,s.blocked.id),p=other?parkPos(v.level,other,v.stage):end;
     const w=other?a.w*(other.cap===6&&directions[other.dir][0]?1.9:.91):56,h=other?a.h*(other.cap===6&&directions[other.dir][1]?1.9:.91):55;
     rect(c,p.x-w/2,p.y-h/2,w,h,7,null,s.blocked?'#c97568':'#5bb777',2.5);
+    if(other){oval(c,p.x,p.y+5,7,7,'#ae352c','#fff6de',1);label(c,'×',p.x,p.y+5,13,'#fff8e8',center);}
   }
   c.restore();
 }

@@ -3,11 +3,11 @@ import {releaseConfig} from './release-config.mjs';
 import {stereoPanner,vistaMix} from './vista-sound.mjs';
 
 const musicScores=[
-  {bpm:releaseConfig.chapterBpms[0],base:60,shape:'guitar',env:'birds',bass:[0,5,7,0,9,5,2,7],tune:[4,7,9,7,4,-1,2,0,4,2,0,2,4,7,9,-1]},
-  {bpm:releaseConfig.chapterBpms[1],base:55,shape:'pluck',env:'water',bass:[0,4,5,7,0,9,5,7],tune:[7,9,12,9,7,4,2,-1,4,7,9,-1,7,4,2,0]},
-  {bpm:releaseConfig.chapterBpms[2],base:65,shape:'celesta',env:'leaves',bass:[0,9,5,7,0,2,5,7],tune:[0,4,7,11,9,-1,7,4,2,7,9,12,11,9,7,-1]},
-  {bpm:releaseConfig.chapterBpms[3],base:62,shape:'rhodes',env:'cicada',bass:[0,5,4,7,0,9,5,7],tune:[7,4,2,0,2,4,-1,7,9,7,4,2,5,4,2,0]},
-  {bpm:releaseConfig.chapterBpms[4],base:58,shape:'box',env:'crickets',bass:[0,5,0,7,9,5,2,7],tune:[12,9,7,4,5,-1,4,0,2,4,7,9,7,4,2,-1]}
+  {base:60,shape:'guitar',env:'birds',bass:[0,5,7,0,9,5,2,7],tune:[4,7,9,7,2,-1,4,2,12,9,7,9,5,4,2,-1]},
+  {base:55,shape:'pluck',env:'water',bass:[0,4,5,7,0,9,5,7],tune:[7,9,11,7,9,7,2,-1,4,7,12,9,7,5,2,7]},
+  {base:65,shape:'celesta',env:'leaves',bass:[0,9,5,7,0,2,5,7],tune:[0,4,7,4,9,-1,7,2,4,7,9,12,9,7,7,-1]},
+  {base:62,shape:'rhodes',env:'cicada',bass:[0,5,4,7,0,9,5,7],tune:[7,4,2,0,4,7,9,-1,9,7,4,2,5,4,2,0]},
+  {base:58,shape:'box',env:'crickets',bass:[0,5,0,7,9,5,2,7],tune:[12,7,9,5,4,-1,2,7,12,9,7,9,5,4,2,-1]}
 ];
 const hz=(n)=>440*2**((n-69)/12);
 const notes=[0,2,4,7,9,12];
@@ -30,20 +30,22 @@ export function createAudio(host) {
   for(const key of ['music','fx','voice']) if(typeof saved[key]==='boolean') config[key]=saved[key];
   config.calls=typeof saved.calls==='boolean'?saved.calls:config.voice;
   if(Number.isFinite(saved.volume)) config.volume=Math.max(0,Math.min(1,saved.volume));
-  let context,master,music,rhythm,lead,effects,ambient,soundBed,score=0,running=false,paused=false;
+  // 首页也有旋律。首次手势前没有创建音频上下文，不会自动播放。
+  let context,master,music,rhythm,lead,effects,ambient,soundBed,score=0,running=true,paused=false;
   let tourLeft,tourRight,tourWorld=0,tourNext=0,tourBeat=0;
   let beat=0,next=0,raised=false,intense=false,flow=false,lastCue=-Infinity,announcement=null,animal=null;
   const clips=new Map();
   const vistaCues=new Map();
-  const liveEffects=new Set(),nativeActions=new Set();
+  const liveEffects=new Set(),nativeActions=new Set(),liveMusic=new Set();
+  let tones=false,pcm=false;
   let actionStops=null,graphReady=false,synthReady=false,retryAt=-Infinity,musicRetryAt=-Infinity,actionRetryAt=-Infinity;
   function startNode(node,dest,inputs,start,stopAt){
-    const effect=dest===effects;
+    const live=dest===effects?liveEffects:liveMusic;
     let ended=false;
     function finish(){
       if(ended)return;
       ended=true;
-      if(effect)liveEffects.delete(stop);
+      live.delete(stop);
       try{node.onended=null;}catch{}
       try{node.disconnect();}catch{}
       for(const input of inputs)try{input.disconnect();}catch{}
@@ -53,10 +55,9 @@ export function createAudio(host) {
       finish();
       try{node.stop();}catch{}
     }
-    if(effect){
-      liveEffects.add(stop);
-      actionStops?.push(stop);
-    }
+    if(live===liveMusic&&live.size>=32)live.values().next().value();
+    live.add(stop);
+    if(dest===effects)actionStops?.push(stop);
     try{
       // Some host getters return the event dispatcher instead of the assigned listener.
       node.onended=finish;
@@ -72,6 +73,12 @@ export function createAudio(host) {
       stop();
       throw error;
     }
+  }
+  function stopMusic(){
+    for(const stop of liveMusic)stop();
+    next=timer()+.04;
+    tourNext=next;
+    beat-=beat%8;
   }
   function stopEffects(){
     for(const stop of liveEffects)stop();
@@ -108,10 +115,10 @@ export function createAudio(host) {
   function mix() {
     param(master,paused?0:config.volume);
     const damp=announcement ? .64 : 1;
-    const bed=config.music&&running?damp:0;
-    param(music,bed*(intense?.54:.44),.18);
-    param(rhythm,bed*(raised?.44:intense?.32:flow?.30:0),.18);
-    param(lead,bed*(raised?.55:flow?.24:0),.18);
+    const bed=config.music&&running?damp*(tourWorld?.72:1):0;
+    param(music,bed*(intense?.48:.44),.085);
+    param(rhythm,bed*(raised?.34:intense?.30:flow?.23:0),.12);
+    param(lead,bed*(raised?.64:flow?.60:.56),.085);
     param(ambient,tourWorld&&config.music?.34:bed*(intense?.22:.33));
     param(effects,config.fx?.8:0);
   }
@@ -148,8 +155,10 @@ export function createAudio(host) {
         next=timer()+.06;
         graphReady=true;
         const envelope=effects.gain;
-        synthReady=!!(context.createOscillator&&context.createBufferSource&&context.createBiquadFilter&&
-          envelope.setValueAtTime&&envelope.linearRampToValueAtTime&&envelope.exponentialRampToValueAtTime);
+        tones=!!(context.createOscillator&&envelope.setValueAtTime&&
+          envelope.linearRampToValueAtTime&&envelope.exponentialRampToValueAtTime);
+        pcm=!!(context.createBuffer&&context.createBufferSource);
+        synthReady=!!(tones&&pcm&&context.createBiquadFilter);
       }
       if(context.state!=='running') context.resume?.()?.catch?.(reportFailure('audio.resume'));
       mix();
@@ -163,7 +172,9 @@ export function createAudio(host) {
     o.frequency.setValueAtTime(f,start);
     if(f!==end) o.frequency.exponentialRampToValueAtTime(end,start+len*.85);
     e.gain.setValueAtTime(.0001,start);
-    e.gain.linearRampToValueAtTime(volume,start+.009);
+    const sustained=dest===lead||dest===music;
+    e.gain.linearRampToValueAtTime(volume,start+(sustained?.025:.009));
+    if(sustained)e.gain.exponentialRampToValueAtTime(volume*.23,start+len*.6);
     e.gain.exponentialRampToValueAtTime(.0001,start+len);
     startNode(o,dest,[e],start,start+len+.012);
   }
@@ -182,43 +193,64 @@ export function createAudio(host) {
     e.gain.exponentialRampToValueAtTime(.0001,start+len);
     startNode(o,dest,[f,e],start,start+len+.012);
   }
+  function key(dest,pitch,t,len,volume,wave){
+    const f=hz(pitch);
+    if(tones){
+      try{return note(dest,f,t,len,volume,wave);}
+      catch(error){if(!pcm)throw error;tones=false;logGameError('audio.piano',error);}
+    }
+    // 部分微信环境仅支持 BufferSource，直接写入单声道琴音，不依赖滤波器或包络接口。
+    const rate=22050,n=Math.ceil(len*rate),buffer=context.createBuffer(1,n,rate);
+    const data=buffer.getChannelData(0),delta=2*Math.PI*f/rate;
+    const sine=Math.sin(delta),cosine=Math.cos(delta);
+    let x=1,y=0;
+    for(let i=0;i<n;i++){
+      data[i]=volume*Math.min(1,i/525)*(1-i/n)**2*y*(1+.18*x);
+      const nx=x*cosine-y*sine;
+      y=y*cosine+x*sine;x=nx;
+    }
+    const src=context.createBufferSource();
+    src.buffer=buffer;
+    startNode(src,dest,[],Math.max(t,timer()+.001));
+  }
   function song(t,step) {
-    const s=musicScores[score], transpose=raised?2:0;
-    const index=step%16;
-    const pitch=hz(s.base+transpose+s.tune[index]);
-    const bass=hz(s.base+transpose-12+s.bass[Math.floor(step/4)%s.bass.length]);
-    const long=s.shape==='rhodes'||s.shape==='box';
-    if(s.tune[index]>=0) {
-      note(lead,pitch,t,long?.55:.24,.134,long?'sine':'triangle');
-      note(lead,pitch*(s.shape==='celesta'?3.02:2),t,.17,.030);
+    // 八小节问答，第二遍加入轻声高音。每小节用根音、五度、三度和五度分解和弦。
+    const s=musicScores[score],bar=step>>3&7,pos=step%8,repeat=step%128>=64;
+    const root=s.bass[bar],third=[2,4,9].includes(root)?3:4;
+    if(pos%2===0){
+      const offset=[-12,-5,third,-5][pos/2];
+      key(music,s.base+root+offset,t,pos===0?1.84:1.17,pos===0?.168:.112,'triangle');
     }
-    if(index%4===0){
-      note(music,bass*.5,t,.41,.125,'triangle');
-      note(music,bass*.751,t+.014,.28,.049);
+    const index=bar*2+(pos>=4?1:0),melody=s.tune[index];
+    if(pos%4===0&&melody>=0){
+      const pitch=s.base+melody;
+      const long=pos===0&&s.tune[index+1]<0;
+      key(lead,pitch,t+.012,long?2.56:1.63,pos===0?.19:.16,s.shape==='pluck'?'triangle':'sine');
+      key(lead,pitch+(s.shape==='celesta'?19:12),t+.016,s.shape==='box'?.80:.48,s.shape==='rhodes'?.021:.032);
     }
-    if(index%4===2) {
-      note(music,bass*1.5,t,.22,.05);
-      note(music,bass*2,t+.027,.26,.045);
-    }
-    if(index%2===1)noise(rhythm,intense?1400:3700,t,.055,.092);
-    if(index%4===0)note(rhythm,intense?87:158,t,.101,.102,'sine',intense?61:123);
+    if((pos===6&&bar%2===0)||(repeat&&pos===3))key(lead,s.base+root+(repeat?12:7),t,.72,.074);
+    if(!synthReady||!tones)return;
+    if((raised||flow||intense)&&pos%2===1)noise(rhythm,intense?1400:3700,t,.055,.072);
+    if((raised||flow||intense)&&pos%4===0)note(rhythm,intense?87:158,t,.101,.102,'sine',intense?61:123);
     const env=s.env;
-    if(index===3||index===11) {
+    if(step%32===11) {
       if(env==='birds'||env==='crickets') {
         const f=env==='birds'?1850:2500;
         note(ambient,f,t,.085,.028,'sine',f*1.35);
         note(ambient,f*1.3,t+.12,.07,.020,'sine',f*.9);
       } else noise(ambient,env==='water'?1030:env==='cicada'?3200:1550,t,.42,.042);
     }
-    if(env==='cicada'&&index%4===1) noise(ambient,420,t,.15,.045);
+    if(env==='cicada'&&pos===1) noise(ambient,420,t,.15,.045);
   }
   function tick() {
     if(paused)return;
+    if(host.audioBlocked?.()){if(liveMusic.size)stopMusic();return;}
     updateVista();
-    if(!graphReady||!synthReady||timer()<musicRetryAt)return;
+    if(!graphReady||(!tones&&!pcm)||timer()<musicRetryAt||context.state==='suspended')return;
+    if(!running||!config.music||!config.volume)return;
     try {
       const now=timer();
-      if(tourWorld&&config.music&&config.volume&&tourNext<=now+.06){
+      if(tourWorld&&synthReady&&tones&&tourNext<=now+.06){
         const left=tourLeft??ambient,right=tourRight??ambient,at=Math.max(tourNext,now);
         noise(left,tourWorld===1?770:1040,at,.83,.031,.6);
         noise(right,tourWorld===1?1230:700,at+.12,.71,.025,.54);
@@ -229,23 +261,24 @@ export function createAudio(host) {
         }
         tourNext=at+.70;
       }
-      if(!running||!config.music||!config.volume)return;
-      if(next<now-.18)next=now+.025;
-      while(next<now+.12) {
-        song(next,beat++);
-        next+=30/musicScores[score].bpm;
+      // 长帧后直接从下一拍继续，跳过空的弱拍，避免补发积压音符。
+      if(next<now-.18){next=now+.025;beat+=beat%2;}
+      while(next<now+.18) {
+        const at=next;
+        next+=30/(releaseConfig.chapterBpms[score]*.81);
+        song(at,beat++);
       }
     } catch(error){musicRetryAt=timer()+2;logGameError('audio.music',error);}
   }
   function enter(section) {
     const nextScore=musicScores[section]?section:0;
-    if(score!==nextScore || !running){beat=0;next=timer()+.06;}
+    if(score!==nextScore || !running){stopMusic();beat=0;}
     clearVista();
     score=nextScore;running=true;tourWorld=0;raised=false;intense=false;flow=false;mix();
   }
   function tour(world=0) {
     if(world!==tourWorld){tourWorld=world;tourNext=timer();tourBeat=0;}
-    if(world){unlock();running=false;}
+    if(world){unlock();running=true;}
     mix();
   }
   function mode(wave,pressure,moving=false) {
@@ -254,17 +287,18 @@ export function createAudio(host) {
   }
   function halt() {
     running=false;tourWorld=0;
-    hush();clearVista();stopEffects();
+    hush();clearVista();stopEffects();stopMusic();
     mix();
   }
   function pause(value) {
     paused=value;
-    if(value){hush();clearVista();stopEffects();}
+    if(value){hush();clearVista();stopEffects();stopMusic();}
     else next=timer()+.03;
     mix();
   }
   function configChange(key,value) {
     config[key]=value;
+    if((key==='music'||key==='volume')&&!value)stopMusic();
     if(key==='voice'&&!value)stopAnnouncement();
     if(key==='calls'&&!value)stopAnimal();
     if(key==='volume'&&!value)hush();
@@ -435,6 +469,7 @@ export function createAudio(host) {
   }
   function restore(saved){
     Object.assign(config,saved);if(!config.voice)stopAnnouncement();if(!config.calls)stopAnimal();
+    if(!config.music||!config.volume)stopMusic();
     if(!config.fx||!config.volume){clearVista();stopEffects();}else{
       updateVista();for(const playing of nativeActions)playing.clip?.setVolume(config.volume*.8*playing.gain);
     }

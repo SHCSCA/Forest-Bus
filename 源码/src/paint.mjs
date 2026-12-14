@@ -1,17 +1,22 @@
 import {drawTutorialLayer,drawMechanicHint,drawPreview} from './tutorial-paint.mjs';
 import {drawSituation} from './event-paint.mjs';
+import {handControls,handBoard,handBook,handResultCard,dailyIntro} from './hand-paint.mjs';
 import {drawBook,drawMechanic} from './guide-book.mjs';
 import {paintRankPanel} from './rank-draw.mjs';
 import {paintPrivacyCard} from './privacy-card.mjs';
 import {decorItems,memories} from './catalog.mjs';
-import {chapters,regularStops} from './core.mjs';
+import {chapters,regularStops,vehicle} from './core.mjs';
+import {growthPage} from './paint-growth.mjs';
+import {growthView} from './growth-model.mjs';
+import {honorPin} from './honor.mjs';
+import {supplyIcon} from './supply-art.mjs';
 import {clamp,rewardPosition,width} from './layout.mjs';
 import {easeOutBack,smooth} from './effects.mjs';
 import {releaseConfig} from './release-config.mjs';
-import {findSkin,hasWorn,wearing} from './skins.mjs';
+import {findSkin,hasWorn,vehicleArtwork,skinStatus,skinRequirement,coachTrip} from './skins.mjs';
 import {castNotes,inventoryCount} from './station.mjs';
-import {line,cream,themePaper,button,hitList,oval,titles,paper,contain,warm,wood,label,art,pictogram,rect,lines,cover,hint,round} from './paint-kit.mjs';
-import {headline,actor} from './paint-sprites.mjs';
+import {line,cream,themePaper,button,hitList,oval,titles,paper,contain,warm,wood,label,art,pictogram,rect,lines,cover,hint,round,forest} from './paint-kit.mjs';
+import {headline,actor,bus} from './paint-sprites.mjs';
 import {motion,yard,crowd,ticket,road,bayMeters} from './paint-yard.mjs';
 import {home,worldPanel} from './paint-home.mjs';
 import {decorStatus} from './decor-scene.mjs';
@@ -40,20 +45,35 @@ function gameBoard(c,media,view) {
   const headW=Math.min(238,Math.max(139,stage.capLeft-21));
   const reward=view.visual.reward,fly=reward&&view.t<reward.until;
   const timerVisible=view.timer&&state.status==='playing';
-  const headerTextW=headW-19-(timerVisible?71:fly?76:0);
+  const timerW=headW<198?63:84;
+  const headerTextW=timerVisible?headW-timerW-26:headW-19-(fly?76:0);
   wood(c,11,stage.headerY,headW,46);
-  label(c,(level.id===0?'每日班次':String(level.id).padStart(2,'0')+' 站')+' · '+level.title,23,stage.headerY+17,13.8,warm,{bold:true,max:headerTextW});
+  const hand=view.hand;
+  const mode=hand&&(hand.design?'试驾 · '+hand.design.name:hand.advanced?'同色进阶 · 第 '+(hand.id-68)+' 题':'一手入门 · 第 '+hand.id+' 题');
+  const daily=level.id===0,station=String(level.id).padStart(2,'0')+' 站';
+  const compact=timerVisible&&headerTextW<13*(level.title.length+3.5);
+  const title=mode||(daily?'每日加急':compact?station:station+' · '+level.title);
+  const titleSize=timerVisible?(headerTextW<60?12:title.length>=13?12.5:13.8):13.8;
+  label(c,title,23,stage.headerY+17,titleSize,warm,{bold:true,max:headerTextW});
   const count=visual.queues.reduce((n,l)=>n+l.length,0);
   const category=level.id>0&&level.id<=5?'训练 '+level.id+'/5':level.id>=151?'雨季萤火线':level.id>=101?'樱花温泉线':practice?'自由试玩':titles[level.type];
-  label(c,view.challengeText||chapter.clock+'   '+category+'   '+count+' 位候车',23,stage.headerY+34,10.1,'#735434',{max:headerTextW});
+  const queue=count+' 位候车';
+  const hintLine=daily?'':compact?level.title:category;
+  const timedNote=hintLine&&headerTextW>hintLine.length*11+59?hintLine+'   ':'';
+  const details=hand?level.id+' 站 · '+level.title+'   '+queue:
+    view.challengeText||((view.timer||daily?timedNote:chapter.clock+'   '+category+'   ')+queue);
+  label(c,details,23,stage.headerY+34,view.timer?10.8:10.1,'#735434',{max:headerTextW});
   const controls=stage.controlsY;
-  if(timerVisible)drawTimer(c,view,headW);
-  if((scene||hasWorn(view.profile.skins.equippedByColor))&&view.linePackState==='failed')
-    button(c,hitboxes,'重试素材',87,controls+1,68,25,'linePackRetry');
-  button(c,hitboxes,'',183,controls,39,30,'clue',null,'cream','clue');
-  button(c,hitboxes,'',229,controls,39,30,'map',null,'cream','map');
-  button(c,hitboxes,'',275,controls,39,30,'settings',null,'cream','sound');
-  button(c,hitboxes,'',321,controls,39,30,view.magnetPick?'cancelMagnet':'restart',null,'cream',view.magnetPick?'close':'undo');
+  if(timerVisible)drawTimer(c,view,headW,timerW);
+  if(hand)handControls(c,view);
+  else {
+    if((scene||hasWorn(view.profile.skins.equippedByColor))&&view.linePackState==='failed')
+      button(c,hitboxes,'重试素材',87,controls+1,68,25,'linePackRetry');
+    button(c,hitboxes,'',183,controls,39,30,'clue',null,'cream','clue');
+    button(c,hitboxes,'',229,controls,39,30,'map',null,'cream','map');
+    button(c,hitboxes,'',275,controls,39,30,'settings',null,'cream','sound');
+    button(c,hitboxes,'',321,controls,39,30,view.magnetPick?'cancelMagnet':'restart',null,'cream',view.magnetPick?'close':'undo');
+  }
   if(view.streak){
     rect(c,17,controls+1,69,25,7,view.streak>=5?'#e7b562':'#f5e0a7','#8f6239',.8);
     pictogram(c,'crown',30,controls+13,'#925727',6.2);
@@ -71,7 +91,7 @@ function gameBoard(c,media,view) {
     label(c,total,x+23,y,10,'#5c452e',{align:'right',bold:true});c.restore();
   }
   crowd(c,media,view);
-  if(!view.panel&&(view.caption||view.notice)) {
+  if(!hand&&!view.panel&&(view.caption||view.notice)) {
     const max=341,cy=stage.cueY;
     if(view.chainNotice){
       c.save();c.globalAlpha=view.chainNotice;
@@ -97,22 +117,27 @@ function gameBoard(c,media,view) {
     rect(c,102,stage.yardTop+3,171,16,4,'#6c4a39');
     label(c,'点一辆被挡住的车',187.5,stage.yardTop+11,9.7,paper,{align:'center',bold:true});
   }
+  if(hand){
+    handBoard(c,view);
+    if(!view.panel)drawPreview(c,view);
+    return;
+  }
   drawToolDock(c,media,view);
   if(!view.panel){drawSituation(c,view);drawMechanicHint(c,view);drawTutorialLayer(c,view);drawPreview(c,view);}
 }
 
-function drawTimer(c,v,headW){
+function drawTimer(c,v,headW,w){
   const {remaining,warningAt}=v.timer, urgent=remaining<=15000,amber=remaining<=45000;
   const seconds=Math.ceil(remaining/1000),value=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
-  const x=headW-23,y=v.stage.headerY+22;
-  const bounce=!v.reduce?1+.12*Math.sin(Math.PI*clamp((v.t-warningAt)/380)):1;
-  c.save();c.translate(x,y);c.scale(bounce,bounce);
-  c.globalAlpha=urgent&&!v.reduce ? .86+.14*Math.cos(v.t*Math.PI/500) : 1;
-  rect(c,-33,-13,66,26,10,urgent?'#c93b32':amber?'#e6942e':'#ffedc5','#70482e',1.1);
-  const ink=urgent?'#fff1e8':'#503526';
-  oval(c,-22,0,5.4,5.4,urgent?'#fbbb95':'#fff6d7',ink,1);
-  line(c,-22,-3,-22,.5,ink,1);line(c,-22,.5,-19.8,.5,ink,1);
-  label(c,value,6,1,12,ink,{align:'center',bold:true});c.restore();
+  const x=headW+2-w,y=v.stage.headerY+23,small=w<80;
+  const ink=urgent?'#a32c28':amber?'#965019':'#25604e';
+  const pulse=v.reduce?0:urgent?.5+.5*Math.cos(v.t*Math.PI/500):Math.sin(Math.PI*clamp((v.t-warningAt)/380));
+  c.save();c.translate(x,y);
+  if(pulse>.01)rect(c,-2,-16,w+4,32,11,null,'#e17437',1.6*pulse);
+  rect(c,0,-14,w,28,9,ink);
+  label(c,'剩余',small?12:16,.5,small?9:10.5,'#ffefd0',{align:'center',bold:true});
+  label(c,value,small?41.5:55,0,small?12.8:16.5,'#fffef5',{align:'center',bold:true,max:small?37:50});
+  c.restore();
 }
 
 function urgentEdge(c,v){
@@ -123,29 +148,6 @@ function urgentEdge(c,v){
   c.fillStyle=edge;c.fillRect(0,0,375,h);
 }
 
-// 三个木质按键以图标中心为坐标原点。
-function toolIcon(c,key,x,y) {
-  c.save();c.translate(x,y);c.lineJoin='round';c.lineCap='round';c.lineWidth=3.4;
-  if(key==='undo'){
-    c.strokeStyle='#67452d';c.beginPath();c.moveTo(-8,0);c.bezierCurveTo(-3,-9,10,-7,10,2);
-    c.bezierCurveTo(10,7,6,10,1,10);c.stroke();
-    c.beginPath();c.moveTo(-9,-6);c.lineTo(-9,1);c.lineTo(-2,1);c.stroke();
-    line(c,4,8,7,6,'#ae8151',1);
-  }else if(key==='shuffle'){
-    for(const side of [-1,1]){
-      c.strokeStyle=side===1?'#ad6f3d':'#76462d';c.beginPath();c.moveTo(-11,side*6);
-      c.bezierCurveTo(-2,side*7,1,-side*6,7,-side*6);c.lineTo(10,-side*6);c.stroke();
-      c.beginPath();c.moveTo(7,-side*9);c.lineTo(11,-side*6);c.lineTo(7,-side*3);c.stroke();
-    }
-  }else{
-    c.rotate(.29);c.strokeStyle='#654637';c.lineWidth=7.5;
-    c.beginPath();c.moveTo(-7,-8);c.lineTo(-7,2);c.arc(0,2,7,Math.PI,0,true);c.lineTo(7,-8);c.stroke();
-    c.lineWidth=5;c.strokeStyle='#c45f4b';c.beginPath();c.moveTo(-7,-8);c.lineTo(-7,2);c.arc(0,2,7,Math.PI,Math.PI*.52,true);c.stroke();
-    c.strokeStyle='#567f97';c.beginPath();c.arc(0,2,7,Math.PI*.5,0,true);c.lineTo(7,-8);c.stroke();
-    line(c,-7,-8,-7,-5,'#f4d8be',4.3);line(c,7,-8,7,-5,'#e1dfca',4.3);
-  }
-  c.restore();
-}
 function drawToolDock(c,media,view) {
   const {stage,hitboxes,profile}=view,dock=stage.dock;
   const plank=art(c,media,'props/dock-wood.webp'),tile=art(c,media,'props/btn-tile.webp');
@@ -157,7 +159,7 @@ function drawToolDock(c,media,view) {
     const pressed=view.press?.action===key,scale=pressed ? .95 : 1;
     c.save();c.translate(x,y+(pressed?3:0));c.scale(scale,scale);
     if(tile)c.drawImage(tile,-34,-27,68,54);else wood(c,-34,-27,68,54,10);
-    toolIcon(c,key,0,-7);
+    supplyIcon(c,key,0,-7.5,27);
     label(c,view.buffered===key?'已候用':title,0,12,9.5,warm,{align:'center',bold:true});
     const amount=view.practice?0:inventoryCount(profile,key),bx=27,by=-20;
     oval(c,bx+1,by+1,10,10,'#785936');
@@ -175,7 +177,7 @@ function card(c,v,title,body,actions,options={}) {
   const h=options.h??306, x=21, y=(v.stage.h-h)/2, w=333;
   wood(c,x,y,w,h,14);
   if(options.close)button(c,v.hitboxes,'',x+w-47,y+14,30,29,'close',null,'cream','close');
-  label(c,title,x+21,y+39,23,warm,{bold:true,serif:true,max:w-(options.share?116:49)});
+    label(c,title,x+21,y+39,23,warm,{bold:true,serif:true,max:options.titleMax??w-(options.share?116:49)});
   if(options.share)button(c,v.hitboxes,options.share,x+w-94,y+23,75,29,'share');
   if(options.rating){
     for(let i=0;i<3;i++){
@@ -201,13 +203,14 @@ function card(c,v,title,body,actions,options={}) {
 }
 function settings(c,v) {
   const {audio,hitboxes,prefs}=v,h=467,y=(v.stage.h-h)/2;
-  card(c,v,'声音和画面',null,[],{h,close:true});
-  button(c,hitboxes,'玩法说明',46,y+55,v.canRecommend?132:273,29,'guide');
-  if(v.canRecommend)button(c,hitboxes,'推荐游戏',187,y+55,132,29,'recommend');
+  card(c,v,'车站设置',null,[],{h,close:true});
+  button(c,hitboxes,'玩法说明',46,y+55,v.canRecommend?86:132,33,'guide');
+  if(v.canRecommend)button(c,hitboxes,'推荐游戏',140,y+55,86,33,'recommend');
+  button(c,hitboxes,'提建议',v.canRecommend?234:187,y+55,v.canRecommend?86:132,33,'suggestions',null,'main');
   label(c,'报站配音',47,y+105,13,warm,{bold:true});
   const styles=[['温柔女声','human'],['动物站铃','animal'],[v.voicePackState==='loading'?'下载中':v.voicePackState==='failed'?'重试方言':'东北老铁','dongbei']];
   styles.forEach(([text,key],i)=>button(c,hitboxes,text,46+i*92,y+115,89,30,'voiceStyle',key,prefs.voiceStyle===key?'main':'cream'));
-  const rows=[['音乐','music',audio.music],['上客与接力音效','fx',audio.fx],['车站报站','voice',audio.voice],['乘客叫声','calls',audio.calls],['减少动态','reduce',prefs.reduce],['操作震动','haptics',prefs.haptics]];
+  const rows=[['背景音乐','music',audio.music],['上客与接力音效','fx',audio.fx],['车站报站','voice',audio.voice],['乘客叫声','calls',audio.calls],['减少动态','reduce',prefs.reduce],['操作震动','haptics',prefs.haptics]];
   rows.forEach(([text,key,value],i)=>{
     const rowY=y+159+i*32+(i>1?16:0);
     if(key==='fx'){
@@ -223,7 +226,40 @@ function settings(c,v) {
   button(c,hitboxes,'－',228,y+370,42,29,'volume',-.1);
   button(c,hitboxes,'＋',277,y+370,42,29,'volume',.1);
   label(c,'水豚录音：斯坦·鲁尔曼 · 知识共享署名 4.0',187.5,y+419,10,hint,{align:'center'});
-  label(c,'森林巴士站 '+releaseConfig.version,187.5,y+441,10,hint,{align:'center'});
+  label(c,'森林巴士站 '+releaseConfig.version+'   ·   '+(v.saveStatus==='recovered'?'本机备份已恢复':'进度保存在本机'),187.5,y+441,10,hint,{align:'center'});
+}
+
+function suggestions(c,v){
+  const {hitboxes,profile,panel,stage}=v,center={align:'center',bold:true};
+  if(panel.name==='receipt'){
+    const h=386,y=(stage.h-h)/2;
+    card(c,v,'兑换感谢咖啡','请输入开发者回复的 6 位回执码。',[],{h,close:true});
+    rect(c,46,y+93,282,42,8,'#fff9ec','#ab8564');
+    label(c,panel.code.padEnd(6,'·').split('').join('  '),187.5,y+114,20,warm,center);
+    label(c,panel.error||'每份回执可领 1 杯，满杯时可稍后再领。',187.5,y+152,11,panel.error?'#962f20':hint,center);
+    ['1','2','3','4','5','6','7','8','9','退格','0','领取'].forEach((s,i)=>{
+      const claim=i===11,off=claim&&panel.code.length<6;
+      button(c,hitboxes,s,46+i%3*96,y+169+Math.floor(i/3)*50,90,41,off?null:claim?'claimReceipt':'digit',i===9?'del':s,off?'silent':claim?'main':'cream');
+    });
+    return;
+  }
+  const slips=profile.slips,n=slips.filter(i=>i<0).length;
+  if(v.kind!=='wechat'){
+    card(c,v,'站长信箱','请在微信小游戏中打开「车站设置 → 提建议」。\n在微信反馈页写下想法，请勿填写个人信息。\n离线试玩不会发送反馈。',[{label:'返回设置',action:'close'}],{h:250,close:true});return;
+  }
+  const h=380,y=(stage.h-h)/2;
+  card(c,v,'站长信箱','哪一站玩得不顺？想加点什么？\n请在微信反馈页写下建议，勿填个人信息。',[],{h,close:true});
+  rect(c,41,y+118,293,139,9,'#fff4d9','#ac865a');
+  label(c,'建议票',54,y+138,14,warm,{bold:true});
+  label(c,'本机已领 '+n+' / 3 杯',319,y+138,11,hint,{align:'right'});
+  slips.forEach((num,i)=>{
+    rect(c,52+i*92,y+154,86,34,6,num<0?'#e2ebd2':'#f9deaa');
+    label(c,num<0?'已兑换':num,95+i*92,y+171,14,num<0?'#416041':warm,center);
+  });
+  const tip=v.saveStatus==='failed'?'本机存档异常，请恢复后再使用建议票。':n===3?'感谢你的 3 条建议，仍可继续反馈。':'每条建议请附一个不同的票号。开发者确认后\n会回复回执码，每码可领 1 杯咖啡。';
+  lines(c,tip,54,y+210,266,11.5,hint,19);
+  button(c,hitboxes,'去微信提交建议',42,y+272,291,39,'sendIdea',null,'main');
+  button(c,hitboxes,n===3?'返回设置':'已有回执，领取咖啡',42,y+321,291,36,n===3?'close':'enterReceipt');
 }
 
 function story(c,media,v) {
@@ -264,6 +300,20 @@ function splash(c,media,v) {
 export function render(context,v,media) {
   const c=context;v.media=media;v.hitboxes=hitList(v);
   if(v.screen==='splash'){splash(c,media,v);return v.hitboxes;}
+  if(v.saveBlocked){
+    const [title,message,action]={
+      read:['暂时读不到存档','已暂停写入，避免覆盖原进度。\n请检查存储权限和可用空间，不要清理游戏数据。','重新读取存档'],
+      damaged:['存档未通过校验','暂时找不到完整的本机副本。已暂停写入。\n请保留游戏数据，切勿清缓存或卸载。','重新检查副本'],
+      future:['请先更新游戏','此存档来自更新的版本，已暂停写入。\n请关闭当前页面，用最新版本打开。','重新检查版本'],
+      changed:['存档已在别处更新','已暂停写入。请先关闭其他游戏窗口。\n重新读取会放弃当前窗口未保存的操作，回到车站。','读取最新存档并回站'],
+      failed:['进度还没保存好','请保持游戏开启，腾出手机空间后重试。\n不要清理游戏数据，退出可能丢失本次操作。','重试保存']
+    }[v.saveStatus];
+    c.fillStyle='#25483e';c.fillRect(0,0,width,v.stage.h);
+    card(c,v,title,message,[{label:action,action:'retryStorage'}],{h:247});
+    if(v.toast)label(c,v.toast,187.5,v.stage.h/2+153,12,'#fff6dc',{align:'center',max:322});
+    if(v.privacy?.needed){v.hitboxes=hitList(v);paintPrivacyCard(c,v,privacyArt);}
+    return v.hitboxes;
+  }
   if(v.screen==='home'){
     if(v.homeBackdrop)c.drawImage(v.homeBackdrop,0,0,375,v.stage.h);
     else home(c,media,v);
@@ -276,7 +326,7 @@ export function render(context,v,media) {
   if(panel){
     // 弹窗显示期间拦截底层点击。
     v.hitboxes=hitList(v);
-    const cardPanel=['settings','mechanic','story','memory','win','lost','ad','tip','restart','decorPreview','skinPreview','coffee','timeout','dialect'].includes(panel.name);
+    const cardPanel=['settings','suggestions','receipt','mechanic','story','memory','win','lost','ad','tip','restart','decorPreview','skinPreview','coffee','timeout','dialect','handDone','chooseTrail'].includes(panel.name);
     const center=v.stage.h/2;
     const timeoutRescue=panel.name==='timeout'&&v.canReward&&v.timer.extensions<2;
     const showImmediately=v.reduce||panel.name==='timeout'&&!timeoutRescue;
@@ -289,9 +339,20 @@ export function render(context,v,media) {
       c.translate(187.5,center);c.scale(spring,spring);c.translate(-187.5,-center);
     }
     if(panel.name==='map')mapPage(c,media,v);
+    else if(panel.name==='handBook')handBook(c,media,v);
+    else if(panel.name==='dailyIntro')dailyIntro(c,media,v);
+    else if(panel.name==='growth')growthPage(c,media,v);
+    else if(panel.name==='handDone')handResultCard(c,v);
+    else if(panel.name==='chooseTrail'){
+      card(c,v,'领取'+findSkin(panel.id).name+'？','第 5 站可先选红、蓝中的一款。\n第 20 站通关后，另一款也会自动解锁。',[
+        {label:'确认领取并穿戴',action:'claimTrail',value:panel.id},
+        {label:'再看看',action:'close'}
+      ],{h:247,close:true});
+    }
     else if(panel.name==='shop')shopPage(c,media,v);
     else if(panel.name==='diary')diaryPage(c,media,v);
     else if(panel.name==='settings')settings(c,v);
+    else if(panel.name==='suggestions'||panel.name==='receipt')suggestions(c,v);
     else if(panel.name==='world')worldPanel(c,media,v);
     else if(panel.name==='dialect')card(c,v,'换个报站口味？','要不要试听「东北老铁」报站？',[{label:'试听东北老铁',action:'voiceStyle',value:'dongbei'}, {label:'下次再说',action:'close',kind:'cream'}],{h:246});
     else if(panel.name==='coffee'){
@@ -336,13 +397,37 @@ export function render(context,v,media) {
       label(c,quote,width/2,y+h+33,11.2,warm,{align:'center',max:271});
     } else if(panel.name==='skinPreview') {
       const design=findSkin(panel.id);
-      const control=skinControl(v.profile,panel.id);
-      const equipped=wearing(v.profile.skins.equippedByColor,panel.id);
-      const caption=design.driver+' · '+(equipped?'已穿戴':design.requirement);
-      const actions=control.action?[{...control,value:panel.id}]:[{label:'返回',action:'close'}];
-      card(c,v,design.name,caption,actions,{h:366,close:true});
-      if(!drawSkinArtwork(c,media,design,57,center-89,261,183))
-        label(c,v.linePackState==='failed'?'素材加载失败，返回后可重试':'正在载入车皮插画…',width/2,center,12,hint,{align:'center'});
+      const control=skinControl(v.profile,panel.id,v.friends?.[design.color]);
+      const caption=design.rarity+' · '+design.collection+' · '+skinRequirement(v.profile,design,v.friends?.[design.color]);
+      const actions=control.action?[{...control,value:panel.id}]:design.advanced?
+        [{label:'去挑战解锁',action:'handBook',value:design.intro?1:69}]:[{label:'返回',action:'close'}];
+      const h=design.color?504:432,y=center-h/2;
+      card(c,v,design.name,caption,actions,{h,close:true,titleMax:design.color?116:235});
+      if(design.color){
+        button(c,v.hitboxes,'换色',166,y+15,51,29,'nextColor');
+        button(c,v.hitboxes,'同色换款',223,y+15,77,29,'nextFinish');
+      }
+      if(!drawSkinArtwork(c,media,design,45,y+94,285,design.color?130:183,v.reduce?undefined:v.t,panel))
+        label(c,v.linePackState==='failed'?'素材加载失败，返回后可重试':'正在载入车皮插画…',width/2,y+156,12,hint,{align:'center'});
+      if(design.color){
+        const {dir,cap}=panel,car={dir,cap,color:design.color};
+        const ready=!design.artwork||art(c,media,vehicleArtwork(design,cap,dir))?.width;
+        for(let i=0;i<2;i++){
+          const x=114+i*147;
+          rect(c,x-69,y+232,138,104,7,'#f4ebd6','#d2bd96');
+          label(c,i?'试穿':'原车',x,y+247,12,warm,{align:'center',bold:true});
+          if(!i||ready)bus(c,media,car,x,y+294,cap===2?62:cap===4?85:106,68,{equipped:i?design.id:null,shineAt:v.reduce?undefined:v.t});
+          else label(c,'等待素材',x,y+294,12,hint,{align:'center'});
+        }
+        button(c,v.hitboxes,cap+' 座 · 换车型',45,y+344,138,34,'compareSeats');
+        button(c,v.hitboxes,'转动预览',192,y+344,138,34,'compareDir');
+        const [stop,id]=coachTrip(design,cap);
+        const way={left:'左',right:'右',up:'上',down:'下'}[vehicle(v.levels[stop-1],id).dir];
+        button(c,v.hitboxes,ready?'免费试驾 · 第 '+stop+' 站 · '+cap+' 座向'+way:'重新载入素材',45,y+390,285,35,ready?'drive':'linePackRetry',null,'main');
+      }else{
+        label(c,'联名仅含花徽，可与五色车皮叠加',187.5,y+298,12,warm,{align:'center'});
+        button(c,v.hitboxes,panel.pair?'查看原车叠加':'查看典藏叠加',45,y+318,285,37,'badgePair');
+      }
     } else if(panel.name==='decorPreview') {
       const [name,price]=decorItems[panel.id-1];
       const owned=v.profile.owned.includes(panel.id),status=decorStatus(v.profile,panel.id);
@@ -366,14 +451,18 @@ export function render(context,v,media) {
         {label:'确认重来',action:'restart'}
       ],{h:234});
     } else if(panel.name==='win') {
-      const title=v.practice?'本次试玩发车完毕':v.level.id===v.levels.length?'两百站 · 全线通车':v.level.id===100?'百站归巢':'本班次全部送达';
+      const title=panel.weekTrip?'周主题 · 重温完成':v.practice?'本次试玩发车完毕':v.level.id===0?'每日加急 · 全部送达':v.level.id===v.levels.length?'两百站 · 全线通车':v.level.id===100?'百站归巢':'本班次全部送达';
       const bonus=panel.reward+(panel.double?panel.reward:0);
       const body=v.practice?'站台上的乘客都已上车。':(panel.reward?'获得 '+bonus+' 张车票'+(v.state.waveEarned?'，含顺风绿波加成。':'。'):'本班次已经领过车票。');
       const actions=[];
+      if(v.practice&&v.challengeText)actions.push({label:v.savedRun||v.profile.cleared.length?'继续我的旅程':'开我的第 1 站',action:'play'});
       if(v.level.id>0&&v.level.id<v.levels.length&&!v.practice)actions.push({label:'下一站',action:'next'});
+      else if(panel.weekTrip)actions.push({label:'返回周主题',action:'growth',value:1});
       else actions.push({label:v.practice?'回站点地图':'回车站',action:v.practice?'map':'home'});
       if(panel.reward&&!panel.double&&!v.practice&&v.canReward)actions.push({label:v.kind==='web'?'演示双倍车票':'看视频 · 双倍车票',action:'double',icon:'ticket'});
       if(!actions.some(choice=>choice.action==='home'))actions.push({label:'返回车站',action:'home'});
+      const pick=panel.firstChoice&&skinStatus(v.profile,'trail-red').choice;
+      if(pick)actions.splice(1,0,{label:'免费领一款 · 红蓝邮车二选一',action:'seeSkins',value:'red',kind:'hot'});
       const recommend=panel.recommend&&!v.profile.recommend.done;
       if(recommend)actions.push({label:'喜欢这站？推荐给朋友',action:'recommend',kind:'cream'});
       const streak=v.streak?' · '+v.profile.streak+' 连胜':'';
@@ -382,7 +471,16 @@ export function render(context,v,media) {
       const blueprint=panel.blueprint>0?'\n+'+panel.blueprint+' 车站蓝图券':'';
       const relay=v.stats.maxRelay>=2?v.stats.maxRelay+' 车连发 · ':'';
       const result=panel.comparison?'本次 '+panel.record.stars+' 星 · '+panel.record.uses+' 道具 · '+panel.record.sec+' 秒':body;
-      card(c,v,panel.comparison||title,result+streak+milestone+blueprint+'\n'+relay+'送走 '+v.stats.totalBoarded+' 位森系通勤客',actions,{h:recommend?413:369,rating:panel.rating,share:v.kind==='wechat'&&panel.record?(panel.comparison?'回敬战报':'邀友挑战'):!v.practice?'分享战绩':false});
+      const share=v.kind==='wechat'&&v.level.id===0?'分享同题':v.kind==='wechat'&&panel.record?(panel.comparison?'回敬战报':'邀友挑战'):!v.practice?'分享战绩':false;
+      const summary=panel.weekNote||(panel.weekTrip?'未新增周进度，请查看当周任务':relay+'送走 '+v.stats.totalBoarded+' 位森系通勤客');
+      card(c,v,panel.comparison||title,result+streak+milestone+blueprint+'\n'+summary,actions,{h:369+(recommend?44:0)+(pick?44:0),rating:panel.rating,share});
+      if(panel.weekTrip&&panel.weekNote){
+        const g=growthView(v.profile),cy=center+18;
+        rect(c,42,cy-28,290,56,9,'#fff1d2','#c99858');
+        honorPin(c,80,cy,13,Math.max(g.honorLevel,1),v.reduce?undefined:v.t);
+        label(c,g.weekly.done?'本周印章已集齐':'本周已完成 '+g.weekly.value+' / 3',122,cy-10,14,forest,{bold:true});
+        label(c,'累计 '+g.stamps+' 枚周章  ·  '+(g.honorName||'首枚解锁新叶缎带'),122,cy+11,11,hint);
+      }
     } else if(panel.name==='lost'){
       const actions=[];
       if(panel.rescue){
@@ -422,7 +520,7 @@ export function render(context,v,media) {
     rect(c,32,y,311,23,7,'#344537ef','#c8ac80');
     label(c,v.caption,width/2,y+12,11,'#fff6e5',{align:'center',bold:true,max:293});
   }
-  if(v.toast){
+  if(v.toast&&!['shop','growth','dailyIntro','handBook'].includes(panel?.name)){
     const y=panel?77:135;
     rect(c,20,y,335,23,6,'#304e3ce9');
     label(c,v.toast,187.5,y+12,11.6,'#fff2cf',{align:'center',bold:true,max:315});
