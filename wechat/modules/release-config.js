@@ -7,7 +7,7 @@ const {rankConfig}=require("./rank-config.js");
 
 
 const releaseConfig = Object.freeze({
-  version: '3.4.16',
+  version: '3.4.18',
   animalAudio,
   mechanicCards,
   chapterBpms: Object.freeze([104,112,108,102,94]),
@@ -55,6 +55,7 @@ function wechatAssetPack(key) {
   // The finished paintings are fetched only once their station is complete.
   if(key==='worlds/lake-finished.webp'||key==='worlds/lake-overview.webp')return 'gallery';
   if(key==='worlds/sakura-finished.webp'||key==='scenes/route.webp')return 'line23';
+  if(/^scenes\/(noon|sunset|night)\.webp$/.test(key))return 'stage-art';
   if(/^decor\/0[2-6]\.webp$/.test(key))return 'worlds';
   if (isGalleryArt(key)) return releaseConfig.galleryPack;
   if (key.startsWith('worlds/') && !key.endsWith('-preview.webp')) return 'worlds';

@@ -176,16 +176,19 @@ for(const mode of ['web','wechat'])for(const archive of [null,...archivedSaves,g
 assert.equal(await webHost({ownerDocument:{defaultView:{}}},{}).loadSubpackage('line23'),undefined);
 const packs=[];
 const nativePacks=wechatHost({createCanvas:()=>({}),loadSubpackage({name,success,fail}){
-  packs.push(name);name==='line23'?success():fail(new Error('Not installed'));
+  packs.push(name);name==='worlds'?fail(new Error('Not installed')):success();
 }},{});
 await nativePacks.loadSubpackage('line23');
 await assert.rejects(nativePacks.loadSubpackage('worlds'),/Not installed/);
-assert.deepEqual(packs,['line23','worlds']);
+assert.equal(nativePacks.loadArt('scenes/dawn.webp'),'assets/scenes/dawn.jpg');
+assert.equal(await nativePacks.loadArt('scenes/noon.webp'),'packs/stage-art/assets/scenes/noon.jpg');
+assert.equal(await nativePacks.loadArt('scenes/night.webp'),'packs/stage-art/assets/scenes/night.jpg');
+assert.deepEqual(packs,['line23','worlds','stage-art']);
 await assert.rejects(wechatHost({createCanvas:()=>({})},{}).loadSubpackage('line23'),/unavailable/);
 const packageConfig=JSON.parse(fs.readFileSync(path.join(dest,'微信小游戏/game.json'),'utf8'));
 assert.deepEqual(packageConfig.subpackages,[
   {name:releaseConfig.galleryPack,root:releaseConfig.galleryRoot},
-  ...['worlds','line23','voice-ext'].map(name=>({name,root:`packs/${name}/`}))
+  ...['worlds','line23','voice-ext','stage-art'].map(name=>({name,root:`packs/${name}/`}))
 ]);
 const events=[];
 let onHide,onShow,rewardLoad,rewardClose,rewardError,interClose,interError;

@@ -52,8 +52,9 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   const particles=createParticles();
   const panorama=createHomeCamera(),packStates={worlds:'idle',line23:'idle','voice-ext':'idle'};
   const homeGuide=createHomeGuide(host);
-  const homePerf=createPerfGuard(host),worldFx=createWorldFx(homePerf);
+  const perf=createPerfGuard(host),worldFx=createWorldFx(perf);
   const stationVista=createStationVista();
+  let boardIdleSince=null;
   let audibleStation=0;
   let homeActive=false,homeBackdrop=null,backdropSheet=null,backdropAttempted=false,lastFrameWasHome=false;
   let homeShowcase=false,posterMode=false,landmarkFx=null,switchTicket=0;
@@ -348,7 +349,10 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(runTimer)runTimer.last=t;
     adBusy=false;
     panel=parentPanel;parentPanel=null;grant=null;
-    if(ok){if(host.kind!=='web')saves.act({kind:'adWatch'});ticket.fn();}
+    if(ok)saves.batch(()=>{
+      if(host.kind!=='web')saves.act({kind:'adWatch'});
+      ticket.fn();
+    });
     else nudge('播放未完成，补给未领取。');
     update();
   }
@@ -1142,10 +1146,12 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       case 'cancelAd':panel=parentPanel;parentPanel=null;grant=null;break;
       case 'double':{
         const target=panel;
-        if(!target?.reward||target.double)return;
+      if(target?.name!=='win'||practice||!target.reward||target.double)return;
+      const key=dailyKey?'d'+dailyKey:'s'+level.id;
         request('双倍车票','将本关获得的车票再领一份。',()=>{
           if(target.double)return;
-          if(saves.act({kind:'double',key:dailyKey?'d'+dailyKey:'s'+level.id}).ok){target.double=true;au.play('vip');}
+        const result=saves.act({kind:'double',key});
+        if(result.ok&&!result.duplicate){target.double=true;au.play('vip');}
         });
         break;
       }
@@ -1169,7 +1175,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       panoramaOffset:panorama.offset,homeCamera:screen==='home'?panorama.state:null,homeGuide:homeGuide.step,
       homeProjection:screen==='home'?panorama.projection(posterMode):null,
       homeShowcase,posterMode,landmarkFx,decorVisit:decorVisit?.until>t?decorVisit:null,
-      worldFx,stationVista,homeTime:worldFx.time,homeFps:homePerf.fps,fxSample:fxSample?.label??'',
+      worldFx,stationVista,homeTime:worldFx.time,homeFps:perf.fps,fxSample:fxSample?.label??'',
       homePackState:packStates.worlds,linePackState:packStates.line23,
       voicePackState:packStates['voice-ext'],coffee:coffeeState(profile.energy,Date.now()),
       timer:runTimer?{...runTimer}:null,boardPauseAt,
@@ -1228,6 +1234,25 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     host.gameClub?.(screen==='home'&&!panel&&!homeShowcase&&!posterMode&&!panorama.dragging&&!host.privacy?.needed&&frozen===null?clubRect(layout):null);
     if(host.privacy?.needed&&screen!=='splash')host.privacy.exposed();
   }
+  function wakeBoard() {
+    boardIdleSince=null;
+    perf.setIdle(false);
+  }
+  function paceFrame(presented) {
+    const playing=screen==='game'&&!panel&&!host.privacy?.needed&&frozen===null&&
+      !adBusy&&!interstitialBusy&&boardPauseAt===null&&state.status==='playing';
+    const busy=playing&&(pressed||magnetPick||isAnimating()||visual.keyFlights.length||
+      visual.vipLabels.length||visual.flash?.until>t||visual.relay?.until>t||
+      visual.mechanicHint?.until>t||riderReaction?.until>t||runTimer?.remaining<=15000);
+    perf.setActive(homeActive||playing);
+    if(!playing||busy)wakeBoard();
+    else {
+      // Ambient motion keeps running at 30 fps; active turns and urgent timers keep the learned rate.
+      boardIdleSince??=t;
+      perf.setIdle(t-boardIdleSince>=750);
+    }
+    if(presented)perf.sample(t);
+  }
   let recommendationPreloaded=false;
   function update(presented=false) {
     t=advanceClock();
@@ -1250,7 +1275,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     openPendingCard();
     const active=screen==='home'&&!panel&&!host.privacy?.needed&&frozen===null;
     if(active!==homeActive){
-      homeActive=active;homePerf.setActive(active);worldFx.reset();
+      homeActive=active;worldFx.reset();
       if(!active)panorama.cancel();
     }
     if(active){
@@ -1258,7 +1283,6 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         recommendationPreloaded=true;
         host.recommend.preload();
       }
-      if(presented)homePerf.sample(t);
       worldFx.step(t,prefs.reduce);
       panorama.step(t,prefs.reduce,homeShowcase);
     }
@@ -1300,6 +1324,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       }
       au.mode(waveShown,state.bays.filter(Boolean).length===state.bays.length-1,state.moves>=2);
     }
+    paceFrame(presented);
     au.tick();
     paint();
   }
@@ -1329,6 +1354,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     t=advanceClock();
     if(runTimer&&panel)runTimer.last=t;
     if(!layout||screen==='splash'||frozen!==null||adBusy||interstitialBusy)return false;
+    if(screen==='game')wakeBoard();
     const x=(rawX-layout.x)/layout.scale,y=(rawY-layout.y)/layout.scale;
     const book=panel?.name==='guide'?bookFrame(layout):null;
     const canScroll=book?y>=book.top&&y<=book.end:panel?.name==='map'&&y>=layout.mapTop&&y<=layout.mapBottom;
@@ -1417,13 +1443,14 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   host.hidden(guardGame('game.visibility',hidden=>{
     if(hidden){pressed=null;decorVisit=null;stopFxSample();panorama.cancel();homeGuide.suspend();host.gameClub?.(null);}
     if(hidden && frozen===null){
-      loopGeneration++;homeActive=false;worldFx.reset();homePerf.setActive(false);
+      loopGeneration++;homeActive=false;worldFx.reset();perf.setActive(false);
       pendingReply=null;frozen=host.clock();au.pause(true);if(screen==='game'&&state.status==='playing')remember(true);saves.write();
     }
-    else if(!hidden&&frozen!==null){shift+=host.clock()-frozen;frozen=null;au.pause(false);paint();startLoop();}
+    else if(!hidden&&frozen!==null){shift+=host.clock()-frozen;frozen=null;wakeBoard();au.pause(false);paint();startLoop();}
   }));
   host.keyboard(guardGame('game.keyboard',key=>{
     if(screen==='splash')return;
+    if(screen==='game'&&frozen===null)wakeBoard();
     if(host.privacy?.needed){if(key==='Escape')host.privacy.decide(false);return;}
     if(key==='Escape'){
       if(panel?.name==='story')closeStory();

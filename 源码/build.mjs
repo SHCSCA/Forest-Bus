@@ -1,7 +1,7 @@
 import {cp, mkdir, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {Script} from 'node:vm';
-import {encodeLevel,decodeLevel} from './src/codec.mjs';
+import {encodeLevel,lazyLevels} from './src/codec.mjs';
 import {bossStops,vipLimits} from './src/catalog.mjs';
 import {releaseConfig} from './src/release-config.mjs';
 import {startShowcase} from './production/showcase-start.mjs';
@@ -75,12 +75,22 @@ function wrap(name,source) {
 await include('platform');
 await include('game');
 await include('codec');
+const fieldSets=[];
+const fieldIndexes=new Map();
 const packed=content.map(({level})=>{
-  const row=encodeLevel(level);
-  if(JSON.stringify(decodeLevel(row))!==JSON.stringify(level))throw Error('Lossy station codec at '+level.id);
-  return row;
+  const [board,...extra]=encodeLevel(level);
+  const fields=Object.keys(board),signature=JSON.stringify(fields);
+  if(!fieldIndexes.has(signature)){
+    fieldIndexes.set(signature,fieldSets.length);
+    fieldSets.push(fields);
+  }
+  return [fieldIndexes.get(signature),Object.values(board),...extra];
 });
-const gameData='const levels=modules.codec.lazyLevels('+JSON.stringify(packed)+');\nconst voiceText='+JSON.stringify(voiceText)+';\n'+
+const restored=lazyLevels(packed,fieldSets);
+for(const [index,{level}] of content.entries()){
+  if(JSON.stringify(restored[index])!==JSON.stringify(level))throw Error('Lossy station codec at '+level.id);
+}
+const gameData='const levels=modules.codec.lazyLevels('+JSON.stringify(packed)+','+JSON.stringify(fieldSets)+');\nconst voiceText='+JSON.stringify(voiceText)+';\n'+
   'const voiceDurations='+JSON.stringify(voiceDurations)+';\n';
 const shared="'use strict';\nconst modules={};\n"+Array.from(bundled.values(),module=>module.web).join('\n')+gameData;
 // 两端使用普通脚本，构建时检查模块导出已全部转换。
@@ -140,7 +150,9 @@ for(const file of files.filter(entry=>path.dirname(entry)===path.join(assetRoot,
 }
 const [overrideId,rewardedAdUnitId,interstitialAdUnitId]=overrides;
 const config=JSON.parse(await read('wechat/project.config.json'));
-config.packOptions={...config.packOptions,include:['assets','packs/gallery/assets','packs/worlds/assets','packs/line23/assets','packs/voice-ext/assets'].map(value=>({type:'folder',value}))};
+const packLimits={gallery:.80,worlds:2.50,line23:.50,'voice-ext':.25,'stage-art':.20};
+const includeAssets=['assets',...Object.keys(packLimits).map(name=>'packs/'+name+'/assets')];
+config.packOptions={...config.packOptions,include:includeAssets.map(value=>({type:'folder',value}))};
 let projectDefaults={};
 try {projectDefaults=JSON.parse(await read('../project.config.json'));}
 catch(error){if(error.code!=='ENOENT')throw error;}
@@ -170,14 +182,13 @@ const wechatScript="'use strict';\n"+'const modules={codec:require("./modules/co
   gameData+'const platform=typeof GameGlobal!=="undefined"?GameGlobal:globalThis;\nmodules.game.createGame(modules.platform.wechatHost(wx,platform,require("./settings.js")),levels,voiceText,voiceDurations);';
 await writeFile(path.join(wxPath,'game.js'),wechatScript);
 let packageSize=0;
-const packSizes={gallery:0,worlds:0,line23:0,'voice-ext':0};
+const packSizes=Object.fromEntries(Object.keys(packLimits).map(name=>[name,0]));
 for(const file of await list(wxPath)){
   const bytes=(await stat(file)).size;
   const relative=path.relative(wxPath,file).split(path.sep).join('/');
   const pack=relative.startsWith('packs/')?relative.split('/')[1]:null;
   if(pack&&pack in packSizes)packSizes[pack]+=bytes;else packageSize+=bytes;
 }
-const packLimits={gallery:.80,worlds:2.50,line23:.50,'voice-ext':.25};
 for(const [key,mib] of Object.entries(packLimits)){
   if(packSizes[key]>mib*1024*1024)throw Error('微信分包超出体积预算：'+key+' '+packSizes[key]);
 }

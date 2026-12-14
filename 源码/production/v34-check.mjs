@@ -149,7 +149,7 @@ assert.deepEqual(restoreTimer({remaining:-3,extensions:-1}),{remaining:0,extensi
 save.field('run',{...old.run,timer:{remaining:14_350,extensions:2}});
 assert.deepEqual(createSaveSession(storage,total).disk.run,{...old.run,timer:{remaining:14_350,extensions:2}});
 
-const manifests=['gallery','worlds','line23','voice-ext'].map(name=>({name,root:`packs/${name}/`}));
+const manifests=['gallery','worlds','line23','voice-ext','stage-art'].map(name=>({name,root:`packs/${name}/`}));
 assert.deepEqual(readJson('../wechat/game.json').subpackages,manifests);
 const samples={
   'scenes/home.webp':['','assets/scenes/home.jpg'],
@@ -161,30 +161,35 @@ const samples={
   'line23/scenes/sakura.webp':['line23','assets/line23/scenes/sakura.jpg'],
   'line23/scenes/rain.webp':['line23','assets/line23/scenes/rain.jpg'],
   'line23/coaches/paper-courier.webp':['line23','assets/line23/coaches/paper-courier.png'],
-  'voice-dongbei/rush.mp3':['voice-ext','assets/voice-dongbei/rush.mp3']
+  'voice-dongbei/rush.mp3':['voice-ext','assets/voice-dongbei/rush.mp3'],
+  'scenes/dawn.webp':['','assets/scenes/dawn.jpg'],
+  'scenes/noon.webp':['stage-art','assets/scenes/noon.jpg'],
+  'scenes/sunset.webp':['stage-art','assets/scenes/sunset.jpg'],
+  'scenes/night.webp':['stage-art','assets/scenes/night.jpg']
 };
 const requested=[];
-let offline=true;
+const unavailable=new Set(['worlds','stage-art']);
 const adapter=wechatHost({createCanvas:()=>({}),loadSubpackage({name,success,fail}){
   requested.push(name);
-  if(offline&&name==='worlds')fail(new Error('QA simulated weak network'));
+  if(unavailable.has(name))fail(new Error('QA simulated weak network'));
   else success();
 }},{});
 for(const [asset,[pack,file]] of Object.entries(samples)){
   const target=pack?`packs/${pack}/${file}`:file;
   assert.equal(wechatAssetPack(asset),pack||null,asset);
   assert.equal(wechatAssetPath(asset),target,asset);
-  if(pack==='worlds'){
+  if(unavailable.has(pack)){
     await assert.rejects(adapter.loadArt(asset),/simulated weak network/);
-    offline=false;
+    unavailable.delete(pack);
   }
   assert.equal(await adapter.loadArt(asset),target,asset);
 }
-assert.deepEqual(requested,['gallery','worlds','worlds','line23','voice-ext'],'package requests deduplicate and failures can be retried');
+assert.deepEqual(requested,['gallery','worlds','worlds','line23','voice-ext','stage-art','stage-art'],
+  'package requests deduplicate and failures can be retried');
 
 const dest=process.argv[2];
 if(dest)await checkBuild(path.resolve(dest,'微信小游戏'));
-console.log('v3.4 coffee math, real 3.3.0 save, blueprint idempotence, timer persistence and four WeChat packs passed'+(dest?', including Canvas runtime.':'.'));
+console.log('v3.4 coffee math, real 3.3.0 save, blueprint idempotence, timer persistence and WeChat subpackages passed'+(dest?', including Canvas runtime.':'.'));
 
 async function checkBuild(project){
   const entry=path.join(project,'game.js');

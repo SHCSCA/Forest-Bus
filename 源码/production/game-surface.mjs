@@ -104,4 +104,4 @@ function settled({view}) {
     state.bays.every((bay,slot)=>bay?.id===visual.bays[slot]?.id&&bay?.load===visual.bays[slot]?.load);
 }
 
-export {surface,deck,media,root,voiceText,voiceDurations,settled,debounce};
+export {surface,deck,media,root,voiceText,voiceDurations,settled,debounce,createCanvas};

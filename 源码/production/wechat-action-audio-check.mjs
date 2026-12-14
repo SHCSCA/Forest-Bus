@@ -8,14 +8,35 @@ function device(mode){
   const samples=[],tones=[],players=[],reads=[];
   const param=()=>({value:1,setValueAtTime(v){this.value=v;},setTargetAtTime(){},
     linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
-  function node(){return {connect(){},disconnect(){this.disconnected=true;},stop(){this.stopped=true;}};}
+  function node(){
+    return {
+      connections:[],disconnectCount:0,
+      connect(destination){this.connections.push(destination);},
+      disconnect(){this.disconnected=true;this.disconnectCount++;},
+    };
+  }
+  function playable(properties){
+    let ended;
+    const source={
+      ...node(),...properties,stopCount:0,
+      emitEnded(){ended?.();},
+      queueEnd(){const listener=ended;return ()=>listener?.();},
+      stop(when){if(when===undefined){this.stopCount++;this.emitEnded();}},
+    };
+    const dispatch=()=>source.emitEnded();
+    Object.defineProperty(source,'onended',{
+      get(){return mode==='proxy'?dispatch:ended;},
+      set(listener){ended=listener;},
+    });
+    return source;
+  }
   const ac={state:'running',destination:{},sampleRate:24000,get currentTime(){return now/1000;},
     createGain(){const gain=param();if(mode==='partial')delete gain.exponentialRampToValueAtTime;return {...node(),gain};},
     createBuffer(){return {getChannelData:()=>new Float32Array(24000)};},
     createBiquadFilter(){return {...node(),frequency:{},Q:{}};},
-    createOscillator:mode==='no-oscillator'?undefined:()=>({...node(),frequency:param(),
+    createOscillator:mode==='no-oscillator'?undefined:()=>playable({frequency:param(),
       start(){if(throwNote)throw Error('deliberate oscillator error');tones.push(this);}}),
-    createBufferSource:()=>({...node(),playbackRate:param(),start(){samples.push(this);}}),
+    createBufferSource:()=>playable({playbackRate:param(),start(){samples.push(this);}}),
     decodeAudioData(file,ok){ok(file);}
   };
   const wx={createCanvas:()=>({}),getStorageSync(){},setStorageSync(){},
@@ -71,6 +92,7 @@ for(const mode of ['missing','throw','no-oscillator','partial']){
   assert.equal(g.samples.length,2,'two accepted rapid dispatches must both sound');
   const before=g.tones.length;g.failNote(true);g.advance(250);g.audio.play('board',{seat:2});
   assert.ok(g.samples.at(-1).disconnected,'a partial event must stop before the fallback starts');
+  assert.equal(g.samples.at(-1).connections[0].disconnectCount,1,'rollback must disconnect the sample gain');
   assert.equal(g.players.length,1);assert.match(g.players[0].src,/board-2\.mp3$/);
   g.advance(250);g.audio.play('wave');assert.match(g.players[1].src,/wave\.mp3$/);
   assert.equal(g.tones.length,before);
@@ -78,4 +100,31 @@ for(const mode of ['missing','throw','no-oscillator','partial']){
   assert.equal(g.tones.length,before+4,'a temporary synthesis failure must recover');
   assert.equal(g.players.length,2);
 }
-console.log('微信动作音缺失能力、构造失败、单次合成异常、延迟解码、完整音阶、静音、暂停及无重复播放均通过。');
+{
+  const g=device('proxy');await flush();
+  g.audio.play('board',{seat:2});
+  g.audio.play('wave');
+  assert.equal(g.samples.length,3,'expected a recorded sample and two filtered noise sources');
+  const completed=[g.samples[0],g.tones[0],g.samples[1]];
+  const endingPaths=[
+    [completed[0],completed[0].connections[0]],
+    [completed[1],completed[1].connections[0]],
+    [completed[2],completed[2].connections[0],completed[2].connections[0].connections[0]],
+  ];
+  for(const path of endingPaths){
+    const source=path[0];
+    const queuedEnd=source.queueEnd();
+    source.emitEnded();
+    queuedEnd();
+    assert.ok(path.every(node=>node.disconnectCount===1),'natural ending must disconnect each node once');
+  }
+  const pending=g.samples[2],filter=pending.connections[0],gain=filter.connections[0];
+  const queuedEnd=pending.queueEnd();
+  g.audio.pause(true);
+  queuedEnd();
+  g.audio.stopEffects();
+  assert.ok(completed.every(source=>source.stopCount===0),'completed effects must no longer be tracked');
+  assert.equal(pending.stopCount,1,'pausing must stop the pending sound once');
+  assert.ok([pending,filter,gain].every(node=>node.disconnectCount===1),'stopping must disconnect the full graph once');
+}
+console.log('微信动作音缺失能力、构造失败、单次合成异常、延迟解码、完整音阶、静音、暂停、结束回调代理及节点清理均通过。');

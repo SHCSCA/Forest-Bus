@@ -40,8 +40,8 @@ function replay(g,row) {
   }
 }
 
-const calls=[],titles=[];
-const g=boot({overrides:{gameClub:bounds=>calls.push(bounds),share:title=>{titles.push(title);return true;}}});
+const calls=[],shares=[];
+const g=boot({overrides:{gameClub:bounds=>calls.push(bounds),share:(title,options)=>{shares.push({title,...options});return true;}}});
 assert.ok(calls.at(-1));assert.equal(g.view().panel,null);
 g.tap('settings');g.tap('guide');assert.equal(calls.at(-1),null);
 assert.ok(textsAtFrame(g).includes('基础必读'));assert.ok(textsAtFrame(g).includes('第 6 站解锁'));
@@ -73,7 +73,11 @@ for(let i=0;i<timing.ticketCount;i++){
 }
 at(g,reward.until);assert.equal(g.view().panel.rating,3);assert.equal(g.view().profile.stars[1],3);
 assert.equal(g.view().stats.totalBoarded,one.level.lanes[0].length);assert.ok(g.view().stats.maxRelay>0);
-g.tick(timing.card+20);g.tap('share');assert.ok(titles[0].includes('1 站（3 ★）'));g.photo('33-星级结算');
+g.tick(timing.card+20);g.tap('share');
+assert.match(shares[0].title,/第 1 站 · 3 星/);
+assert.match(shares[0].query,/^pk=1&stop=1&stars=3&uses=0&sec=\d+$/);
+assert.equal(shares[0].imageUrl,'assets/share/lake.jpg');
+g.photo('33-星级结算');
 g.tap('next');assert.ok(g.view().guide.other);assert.equal(g.view().guide.kind,'arrow');
 const red=g.view().guide.other;g.tap('car',red.id,'down');g.tick(120);assert.ok(g.view().preview.blocked);
 g.point(2,2,'move');g.point(2,2,'up');assert.equal(g.view().visual.bump,null);

@@ -81,10 +81,17 @@ function decodeLevel([board,extra={}]) {
     garages:board.garages?board.garages.split(',').map(unpackGarage):[],lanes};
 }
 // 地图或车站首次读取时解码对应关卡，随后复用同一个对象。
-function lazyLevels(packed) {
+function lazyLevels(packed,fieldSets) {
   const levels=new Array(packed.length);
   packed.forEach((row,index)=>Object.defineProperty(levels,index,{enumerable:true,configurable:true,get(){
-    const level=decodeLevel(row);
+    let encoded=row;
+    if(fieldSets){
+      // 构建包共用同序的字段名，只在读取本站时还原对象。
+      const [fieldIndex,values,extra]=row,board={};
+      fieldSets[fieldIndex].forEach((key,i)=>{board[key]=values[i];});
+      encoded=[board,extra];
+    }
+    const level=decodeLevel(encoded);
     Object.defineProperty(levels,index,{value:level,writable:true,enumerable:true,configurable:true});
     return level;
   }}));

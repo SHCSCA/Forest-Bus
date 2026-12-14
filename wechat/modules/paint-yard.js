@@ -283,21 +283,65 @@ function bayMeters(c,{visual,level,stage}){
     c.restore();
   }
 }
-function yard(c,media,view) {
-  const {level,visual,state,t,reduce,stage,hitboxes}=view;
-  const rain=level.id>=151,cherry=level.id>=101&&!rain;
+function drawYardBase(c,level,stage,a,route) {
+  const rain=route===2,cherry=route===1;
   c.fillStyle=rain?'#a3b5aa':cherry?'#d9bab1':themePaper[level.theme];c.fillRect(0,stage.yardTop,width,stage.dock-stage.yardTop);
   c.fillStyle='#46362630';c.fillRect(0,stage.yardTop,width,3);
-  const a=area(level,stage);
   rect(c,a.x-5,a.y-5,a.w*level.cols+10,a.h*level.rows+10,12,rain?'#e1e1c6':cherry?'#f7dfcb':'#f3e4c6','#a1825f',1);
-  const board=activeCars(level,state),gates={...state,gates:visual.gates};
-  const unlocked=id=>visual.unlockedKeys?.has(id)??state.unlockedKeys?.includes(id);
   for(let j=0;j<level.rows;j++)for(let i=0;i<level.cols;i++) {
     const x=a.x+a.w*i,y=a.y+a.h*j,b=(i+j)%2;
     const tile=rain?(b?'#ccd0b9':'#dbe1cc'):cherry?(b?'#e4cbbf':'#eed8c8'):(b?'#ddcdb1':'#e6d8bf');
     rect(c,x+1,y+1,a.w-2,a.h-2,4,tile,'#a990733b',.7);
     if((i*7+j*9)%4===0){line(c,x+9,y+6,x+18,y+7,'#f9efd7',.7);line(c,x+a.w-16,y+a.h-12,x+a.w-9,y+a.h-13,'#ccb5977a',.65);}
   }
+}
+
+const yardLayers=new WeakMap();
+function drawCachedYardBase(c,view,a,route) {
+  const {cacheCanvas,level,stage,visual,t,reduce}=view;
+  // Keep the vector path during the short board shake, when the pixel alignment shifts.
+  if(!cacheCanvas||(!reduce&&visual.shakeAt!==undefined&&t-visual.shakeAt<120))return false;
+  let cache=yardLayers.get(c);
+  if(!cache||cache.factory!==cacheCanvas){
+    cache={factory:cacheCanvas};
+    yardLayers.set(c,cache);
+  }
+  if(cache.failed)return false;
+  try {
+    if(stage!==cache.stage||level.cols!==cache.cols||level.rows!==cache.rows||level.theme!==cache.theme||route!==cache.route){
+      const density=stage.dpr*stage.scale,ox=stage.x*stage.dpr,oy=stage.y*stage.dpr;
+      if(!(density>0&&stage.dock>stage.yardTop))return false;
+      const left=Math.floor(ox),top=Math.floor(oy+stage.yardTop*density);
+      const bottom=Math.max(stage.dock,a.y+a.h*level.rows+6);
+      const w=Math.ceil(ox+width*density)-left,h=Math.ceil(oy+bottom*density)-top;
+      const sheet=cache.sheet??cacheCanvas(w,h);
+      const ink=sheet!==c.canvas&&sheet?.getContext('2d');
+      if(!ink||ink===c){cache.failed=true;return false;}
+      if(sheet.width!==w)sheet.width=w;
+      if(sheet.height!==h)sheet.height=h;
+      ink.setTransform(1,0,0,1,0,0);
+      ink.clearRect(0,0,w,h);
+      // Rasterize at the same device-pixel origin and density as the main canvas.
+      ink.setTransform(density,0,0,density,ox-left,oy-top);
+      drawYardBase(ink,level,stage,a,route);
+      Object.assign(cache,{sheet,stage,route,theme:level.theme,cols:level.cols,rows:level.rows,
+        x:(left-ox)/density,y:(top-oy)/density,w:w/density,h:h/density});
+    }
+    c.drawImage(cache.sheet,cache.x,cache.y,cache.w,cache.h);
+    return true;
+  }catch{
+    cache.failed=true;
+    cache.sheet=null;
+    return false;
+  }
+}
+
+function yard(c,media,view) {
+  const {level,visual,state,t,reduce,stage,hitboxes}=view;
+  const route=level.id>=151?2:level.id>=101?1:0,a=area(level,stage);
+  if(!drawCachedYardBase(c,view,a,route))drawYardBase(c,level,stage,a,route);
+  const board=activeCars(level,state),gates={...state,gates:visual.gates};
+  const unlocked=id=>visual.unlockedKeys?.has(id)??state.unlockedKeys?.includes(id);
   yardWeather(c,level,stage,t,reduce);
   for(let i=0;i<level.garages.length;i++) {
     const g=level.garages[i],x=a.x+(g.x+.5)*a.w,y=a.y+(g.y+.5)*a.h;

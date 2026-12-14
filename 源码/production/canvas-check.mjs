@@ -2,9 +2,52 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {area,bayPos,parkPos} from '../src/board-layout.mjs';
-import {mapEnd} from '../src/layout.mjs';
+import {makeStage,mapEnd} from '../src/layout.mjs';
 import {dispatch,initial,legal} from '../src/core.mjs';
-import {surface,deck,media,root,voiceText,voiceDurations,settled,debounce} from './game-surface.mjs';
+import {yard} from '../src/paint-yard.mjs';
+import {surface,deck,media,root,voiceText,voiceDurations,settled,debounce,createCanvas} from './game-surface.mjs';
+
+// Verify that the static yard cache preserves pixels, reuses its surface after
+// resizing or changing route, and falls back on platforms without a canvas.
+{
+  const canvas=createCanvas(975,1500),direct=createCanvas(975,1500);
+  const cachedInk=canvas.getContext('2d'),directInk=direct.getContext('2d');
+  const media=()=>null;
+  let stage=makeStage({width:390,height:600,dpr:2.5}),allocations=0;
+  const level={id:56,theme:2,cols:6,rows:7,vehicles:[],garages:[]};
+  const cacheCanvas=(w,h)=>{allocations++;return createCanvas(w,h);};
+  function paintYard(ctx,factory) {
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.fillStyle='#aabbcc';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    const density=stage.scale*stage.dpr;
+    ctx.setTransform(density,0,0,density,stage.x*stage.dpr,stage.y*stage.dpr);
+    yard(ctx,media,{level,stage,cacheCanvas:factory,visual:{gates:[]},state:{left:[]},hitboxes:[],t:500,reduce:true});
+  }
+  function matchesDirect(factory) {
+    paintYard(cachedInk,factory);
+    paintYard(directInk);
+    const actual=cachedInk.getImageData(0,0,canvas.width,canvas.height).data;
+    const expected=directInk.getImageData(0,0,canvas.width,canvas.height).data;
+    // Fractional viewport alignment can round a composited channel differently.
+    assert.ok(actual.every((channel,i)=>Math.abs(channel-expected[i])<=2));
+  }
+  let blits=0;
+  const drawImage=cachedInk.drawImage.bind(cachedInk);
+  cachedInk.drawImage=(...args)=>{blits++;return drawImage(...args);};
+  matchesDirect(cacheCanvas);
+  matchesDirect(cacheCanvas);
+  stage=makeStage({width:390,height:520,dpr:2.5,safeArea:{top:65,bottom:490},menu:{left:250,bottom:120}});
+  level.rows=6;
+  level.id=151;
+  const board=area(level,stage);
+  assert.ok(board.y+board.h*level.rows>stage.dock,'Cover a board that extends below the yard background');
+  matchesDirect(cacheCanvas);
+  assert.equal(blits,3);
+  assert.equal(allocations,1,'Stage and route changes should repaint the same backing surface');
+  matchesDirect(()=>null);
+  assert.equal(blits,3,'Unsupported caches should paint the yard directly');
+}
 
 // 按实际操作确认乘客叫声与报站各走自己的声道。
 for(const kind of ['web','wechat']){

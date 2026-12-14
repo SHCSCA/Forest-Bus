@@ -39,21 +39,46 @@ function createAudio(host) {
   let beat=0,next=0,raised=false,intense=false,flow=false,lastCue=-Infinity,announcement=null,animal=null;
   const clips=new Map();
   const vistaCues=new Map();
-  const liveNodes=new Set(),nativeActions=new Set();
-  let actionNodes=null,graphReady=false,synthReady=false,retryAt=-Infinity,musicRetryAt=-Infinity,actionRetryAt=-Infinity;
-  function observeEffect(node,dest){
-    if(dest!==effects)return;
-    liveNodes.add(node);actionNodes?.push(node);
-    const cleanup=node.onended;
-    node.onended=()=>{liveNodes.delete(node);cleanup?.();};
-  }
-  function stopNode(node){
-    liveNodes.delete(node);
-    try{node.stop();}catch{}
-    try{node.disconnect();}catch{}
+  const liveEffects=new Set(),nativeActions=new Set();
+  let actionStops=null,graphReady=false,synthReady=false,retryAt=-Infinity,musicRetryAt=-Infinity,actionRetryAt=-Infinity;
+  function startNode(node,dest,inputs,start,stopAt){
+    const effect=dest===effects;
+    let ended=false;
+    function finish(){
+      if(ended)return;
+      ended=true;
+      if(effect)liveEffects.delete(stop);
+      try{node.onended=null;}catch{}
+      try{node.disconnect();}catch{}
+      for(const input of inputs)try{input.disconnect();}catch{}
+    }
+    function stop(){
+      if(ended)return;
+      finish();
+      try{node.stop();}catch{}
+    }
+    if(effect){
+      liveEffects.add(stop);
+      actionStops?.push(stop);
+    }
+    try{
+      // Some host getters return the event dispatcher instead of the assigned listener.
+      node.onended=finish;
+      let from=node;
+      for(const input of inputs){
+        from.connect(input);
+        from=input;
+      }
+      from.connect(dest);
+      node.start(start);
+      if(stopAt!==undefined)node.stop(stopAt);
+    }catch(error){
+      stop();
+      throw error;
+    }
   }
   function stopEffects(){
-    for(const node of liveNodes)stopNode(node);
+    for(const stop of liveEffects)stop();
     for(const playing of nativeActions)playing.clip?.stop();
     nativeActions.clear();
   }
@@ -144,10 +169,7 @@ function createAudio(host) {
     e.gain.setValueAtTime(.0001,start);
     e.gain.linearRampToValueAtTime(volume,start+.009);
     e.gain.exponentialRampToValueAtTime(.0001,start+len);
-    o.connect(e);e.connect(dest);
-    o.onended=()=>{o.disconnect();e.disconnect();};
-    observeEffect(o,dest);
-    o.start(start);o.stop(start+len+.012);
+    startNode(o,dest,[e],start,start+len+.012);
   }
   function noise(dest,h,t,len,v,quality=.7) {
     if(!context)return;
@@ -162,10 +184,7 @@ function createAudio(host) {
     o.buffer=soundBed;f.type='bandpass';f.frequency.value=h;f.Q.value=quality;
     e.gain.setValueAtTime(.0001,start);e.gain.linearRampToValueAtTime(v,start+Math.min(.02,len*.5));
     e.gain.exponentialRampToValueAtTime(.0001,start+len);
-    o.connect(f);f.connect(e);e.connect(dest);
-    o.onended=()=>{o.disconnect();f.disconnect();e.disconnect();};
-    observeEffect(o,dest);
-    o.start(start);o.stop(start+len+.012);
+    startNode(o,dest,[f,e],start,start+len+.012);
   }
   function song(t,step) {
     const s=musicScores[score], transpose=raised?2:0;
@@ -294,10 +313,8 @@ function createAudio(host) {
     source.buffer=clip;
     if(source.playbackRate)source.playbackRate.value=pitch;
     gain.gain.value=key==='board'?.14:key==='full'?.29:key==='depart'?.30:.24;
-    source.connect(gain);gain.connect(effects);
-    source.onended=()=>{source.disconnect();gain.disconnect();};
-    observeEffect(source,effects);
-    source.start(t);return true;
+    startNode(source,effects,[gain],t);
+    return true;
   }
   function play(key,info={}) {
     if(!config.fx||!config.volume||paused)return;
@@ -313,7 +330,7 @@ function createAudio(host) {
     const n=(m,at=.0,len=.17,v=.15,w='sine',end=m)=>note(effects,hz(m),t+at,len,v,w,hz(end));
     const z=(f,at=.0,len=.09,v=.10)=>noise(effects,f,t+at,len,v);
     const chord=(keys,gap=.068)=>keys.forEach((m,i)=>n(m,gap*i,.23,.14));
-    actionNodes=[];
+    actionStops=[];
     try {
       const recorded=foleyAt(key,info,t);
       if(key==='pop'||key==='depart'){
@@ -380,10 +397,10 @@ function createAudio(host) {
         case 'shutter':z(1470,0,.066,.16);z(2500,.078,.043,.10);break;
       }
     } catch(error){
-      for(const node of actionNodes)stopNode(node);
+      for(const stop of actionStops)stop();
       actionRetryAt=now+2;
       logGameError('audio.action',error,{key});playRendered(key,info);
-    }finally{actionNodes=null;}
+    }finally{actionStops=null;}
   }
   function stopAnimal() {
     const current=animal;

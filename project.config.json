@@ -47,6 +47,10 @@
       {
         "type": "folder",
         "value": "packs/voice-ext/assets"
+      },
+      {
+        "type": "folder",
+        "value": "packs/stage-art/assets"
       }
     ]
   },
