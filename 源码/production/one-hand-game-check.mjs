@@ -35,7 +35,7 @@ function checkBoard(g,p){
   assert.equal(v.timer,null);
   assert.equal(v.panel,null);
   assert.deepEqual(v.state,p.state);
-  for(const action of ['undo','magnet','shuffle','clue','openbay','side','restart','double']){
+  for(const action of ['undo','magnet','shuffle','clue','openbay','side','pause','restart','double']){
     assert.ok(!g.target(action),'一手挑战不应提供 '+action);
   }
   for(const car of activeCars(v.level,v.state)){
@@ -115,7 +115,8 @@ original.visibility(true);
 const snapshot=structuredClone(original.memory.get(key));
 assert.equal(snapshot.run.state.moves,1);
 const g=launch(null,{snapshot});
-g.photo('一手挑战首页');
+g.photo('挑战首页');
+g.tap('challengeHub');
 g.tap('handBook');
 assert.equal(g.view().panel.name,'handBook');
 assert.equal(g.view().panel.advanced,false);

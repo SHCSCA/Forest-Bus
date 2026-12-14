@@ -5,6 +5,7 @@ import {normalizeStation} from './station.mjs';
 import {decorInSlot,normalizePlacedDecor,stationDecorPlace} from './station-decor.mjs';
 import {busSkins,equippedSlots,findSkin,skinStatus,validOneHand} from './skins.mjs';
 import {cleanGrowth,cleanHearts} from './growth-model.mjs';
+import {cleanDailyRun} from './save-run.mjs';
 
 export function bounded(value, max, fallback=0) {
   return Number.isSafeInteger(value) && value >= 0 && value <= max ? value : fallback;
@@ -83,6 +84,8 @@ export function normalizeProfile(raw={}, count=releaseConfig.totalStops) {
   if(growth)profile.growth=growth;
   const hearts=cleanHearts(profile,data.hearts);
   if(hearts)profile.hearts=hearts;
+  const paused=cleanDailyRun(data.dailyPause);
+  if(paused)profile.dailyPause=paused;
   return profile;
 }
 

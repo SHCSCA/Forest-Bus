@@ -249,7 +249,7 @@ export function wechatHost(wx,platform,config={}) {
   const frames=framePacer(request,now);
   const fs=wx.getFileSystemManager?.();
   let audio;
-  let adActive=false, hidden=false, cancelTouch;
+  let adActive=false, hidden=false, interrupted=false, cancelTouch;
   const voiceBuffers=new Map();
   const packs=new Map();
   const rewards=createRewardManager(wx,config.rewardedAdUnitId);
@@ -306,8 +306,19 @@ export function wechatHost(wx,platform,config={}) {
     clock:now,
     hidden(fn){
       wx.onHide(()=>{hidden=true;cancelTouch?.();fn(true);});
-      wx.onShow(res=>{hidden=false;resumeAudio();fn(false);receiveShare?.(res?.query);});
-      wx.onAudioInterruptionEnd?.(()=>resumeAudio(true));
+      wx.onShow(res=>{
+        hidden=false;
+        if(!interrupted){resumeAudio();fn(false);}
+        receiveShare?.(res?.query);
+      });
+      // 来电和切后台可能交错到达。最后一种中断结束后才恢复游戏与声音。
+      if(wx.onAudioInterruptionEnd)wx.onAudioInterruptionBegin?.(()=>{
+        interrupted=true;cancelTouch?.();if(!hidden)fn(true);
+      });
+      wx.onAudioInterruptionEnd?.(()=>{
+        const wasInterrupted=interrupted;interrupted=false;resumeAudio(true);
+        if(wasInterrupted&&!hidden)fn(false);
+      });
     },
     resize(fn){wx.onWindowResize?.(fn);},
     input(fn) {
@@ -315,7 +326,7 @@ export function wechatHost(wx,platform,config={}) {
       const points=list=>Array.from(list||[],t=>({id:t.identifier??0,x:t.clientX??t.x,y:t.clientY??t.y}));
       wx.onTouchStart(e=>{
         const started=points(e.changedTouches?.length?e.changedTouches:e.touches);
-        if(!started.length||hidden)return;
+        if(!started.length||hidden||interrupted)return;
         if(!adActive)resumeAudio();
         if(wx.onTouchEnd)contacts.dispatch('down',started);
         else if(started.length===1)fn(started[0].x,started[0].y,'tap');
@@ -346,7 +357,7 @@ export function wechatHost(wx,platform,config={}) {
     get(key){try{return this.readSaveKey(key);}catch(error){logGameError('storage.read',error,{key});return null;}},
     set(key,value){try{wx.setStorageSync(prefix+key,value);return true;}catch(error){logGameError('storage.write',error,{key});return false;}},
     quiet(){return false;},
-    audioBlocked(){return adActive||hidden;},
+    audioBlocked(){return adActive||hidden||interrupted;},
     audioContext(){audio=audio||wx.createWebAudioContext?.();return audio;},
     sample(key){return fs&&audio?decode('foley/'+key):null;},
     actionClip:nativeClip,
@@ -394,7 +405,7 @@ export function wechatHost(wx,platform,config={}) {
     }
   };
   function nativeClip(path,level,finish,rate=1) {
-    if(hidden||adActive){finish();return;}
+    if(hidden||adActive||interrupted){finish();return;}
     const player=wx.createInnerAudioContext?.();
     if(!player){finish();return;}
     let disposed=false;
@@ -412,7 +423,7 @@ export function wechatHost(wx,platform,config={}) {
     return playClip(fs?audio:null,()=>decode(path),(finish,level)=>nativeClip(path,level,finish),volume,end,pan);
   }
   function resumeAudio(force=false) {
-    if(!audio||adActive||hidden||(!force&&audio.state==='running'))return;
+    if(!audio||adActive||hidden||interrupted||(!force&&audio.state==='running'))return;
     try {audio.resume?.()?.catch?.(reportFailure('audio.resume'));}catch(error){logGameError('audio.resume',error);}
   }
   function withAd(show) {

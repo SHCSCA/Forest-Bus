@@ -311,7 +311,7 @@ assert.equal(ad.view().buffered,'undo');
 ad.until(()=>ad.view().state.moves===0);
 assert.equal(ad.view().state.bays.length,4,'unlocked berth survives an undo');
 assert.equal(ad.view().profile.undoVoucher,false);
-ad.tap('restart');
+ad.tap('pause');ad.tap('restart');ad.tick(330);ad.tap('restartYes');
 assert.equal(ad.view().state.bays.length,3);
 
 const decorated=surface({width:430,height:932,profile:{next:15,tickets:400,cleared:[1,2],owned:[]}});
@@ -555,9 +555,9 @@ assert.equal(tenth.view().clue?.id,'8','The silent hint must use a solvable cont
 assert.equal(tenth.view().clue.auto,true);
 tenth.tap('clue');
 assert.equal(tenth.view().clue.id,'8','Requesting a clue chooses the only solvable continuation.');
-tenth.tap('restart');
+tenth.tap('pause');tenth.tap('restart');
 assert.equal(tenth.view().panel.name,'restart');
-tenth.tap('close');assert.equal(tenth.view().state.moves,4);
+tenth.tap('close');tenth.tap('close');assert.equal(tenth.view().state.moves,4);
 
 for(const [id,delay] of [[1,4000],[6,7000],[16,10000]]){
   const idle=surface({profile:{next:id}});

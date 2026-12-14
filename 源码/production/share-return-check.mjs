@@ -32,7 +32,7 @@ let now=Date.parse('2026-12-14T15:59:00Z');
 Date.now=()=>now;
 try{
   const sender=launch(null,{profile:{next:34,cleared:Array.from({length:33},(_,i)=>i+1)}});
-  sender.tap('daily');
+  sender.tap('challengeHub');sender.tap('daily');
   assert.equal(sender.view().panel.name,'dailyIntro');
   sender.tap('dailyStart');
   const board=structuredClone(sender.view().level),route=solve(board).route;
@@ -57,7 +57,7 @@ try{
   assert.ok(g.view().practice);
   assert.equal(g.view().timer,null);
   move(g,route[0].id);
-  g.tap('restart');g.tick(250);g.tap('restart');
+  g.tap('pause');g.tap('restart');g.tick(330);g.tap('restartYes');
   assert.equal(g.view().state.moves,0);
   assert.deepEqual(g.view().level,board);
   assert.equal(g.view().timer,null);

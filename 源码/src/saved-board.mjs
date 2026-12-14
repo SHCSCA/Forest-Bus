@@ -35,6 +35,10 @@ export function levelForRun(level,run){
 export function compatibleRun(value,levels) {
   const base=value&&levels[value.id-1],level=base&&levelForRun(base,value);
   if(!level)return null;
+  return matchBoard(value,level);
+}
+
+export function matchBoard(value,level) {
   if(value.restart || (value.board?value.board!==boardSignature(level):refreshedStops.has(value.id)) ||
       !matches(level,value.state))return {id:level.id,restart:true};
   return {...value,history:(value.history||[]).filter(step=>matches(level,step))};

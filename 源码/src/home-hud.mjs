@@ -3,8 +3,7 @@ import {homeBarY,homeSubBarY,homeDockLayout} from './board-layout.mjs';
 import {totalStars} from './journey.mjs';
 import {worldAvailable,worldComplete} from './station.mjs';
 import {label,line,oval,pictogram,pressScale,rect} from './paint-kit.mjs';
-import {challengeEntry} from './challenge-icons.mjs';
-import {dayKey} from './game-date.mjs';
+import {challengeFlag} from './challenge-icons.mjs';
 
 const ink='#493d31',outline='#745a43',cream='#fff7e7';
 const navItems=[
@@ -30,6 +29,8 @@ function icon(c,type,x,y,size){
     c.bezierCurveTo(2.3,-10.2,7.4,-10.1,7.7,-7);c.bezierCurveTo(8,-5.2,6,-3,4.5,-1.2);
     c.fillStyle='#d77e64';c.fill();c.strokeStyle=outline;c.lineWidth=.8;c.stroke();
     oval(c,4.65,-6.5,1,1,'#ffe2bd');
+  }else if(type==='challengeHub'){
+    challengeFlag(c);
   }else if(type==='growth'){
     for(const [x,y] of [[-7,-2],[-2.6,-6.6],[2.6,-6.6],[7,-2]])oval(c,x,y,2.25,2.9,'#a8654b');
     c.beginPath();c.moveTo(0,7);c.bezierCurveTo(-13,11,-5,-1,0,-1);
@@ -141,7 +142,7 @@ function sideButton(c,v,x,y,type,name){
   c.restore();hit(v,x,y,size,size,type,'side');
 }
 
-function drawTop(c,v,worldId,dailyDone){
+function drawTop(c,v,worldId){
   c.save();
   const {profile,stage}=v;
   const edge=12,gap=5,y=homeBarY(stage),right=stage.capBottom?Math.min(width-edge,stage.capLeft-8):width-edge;
@@ -181,8 +182,7 @@ function drawTop(c,v,worldId,dailyDone){
 
   const sideY=subY+40;
   sideButton(c,v,14,sideY,'map','路线图');
-  challengeEntry(c,v.hitboxes,sideY+54,'daily',dailyDone);
-  challengeEntry(c,v.hitboxes,sideY+124,'handBook',profile.oneHand?.length||0);
+  sideButton(c,v,14,sideY+58,'challengeHub','挑战');
   sideButton(c,v,317,sideY,'guide','玩法');
   sideButton(c,v,317,sideY+58,'gameClub','游戏圈');
   sideButton(c,v,317,sideY+116,'growth','成长簿');
@@ -249,21 +249,20 @@ function createHudSheet(v){
 
 export function homeHud(c,v,worldId){
   const {profile,stage}=v,pressed=v.hitboxes.press,released=v.hitboxes.release;
-  const dailyDone=Boolean(profile.days?.length&&profile.days.includes(dayKey()));
   const animating=(pressed||released&&v.t-released.at<146)&&!v.reduce;
-  if(!v.cacheCanvas||animating){drawTop(c,v,worldId,dailyDone);drawBottom(c,v);return;}
+  if(!v.cacheCanvas||animating){drawTop(c,v,worldId);drawBottom(c,v);return;}
   let cache=hudSheets.get(c);
   if(cache?.stage!==stage){
     cache=createHudSheet(v);hudSheets.set(c,cache);
   }
   const {sheet,ctx,offset,topPixels,pixelsWide,bottomPixels,bottomY,ratio}=cache;
-  if(!ctx){drawTop(c,v,worldId,dailyDone);drawBottom(c,v);return;}
+  if(!ctx){drawTop(c,v,worldId);drawBottom(c,v);return;}
   const key=[worldId,worldComplete(profile,worldId),worldAvailable(profile,2),profile.tickets,totalStars(profile),
-    dailyDone,profile.oneHand?.length,v.heartReady,v.coffee?.count,profile.blueprints,v.savedRun?.id,v.savedRun?.restart,profile.next,v.homePackState,v.saveStatus,v.homeCamera?.mode].join('/');
+    v.heartReady,v.coffee?.count,profile.blueprints,v.savedRun?.id,v.savedRun?.restart,profile.next,v.homePackState,v.saveStatus,v.homeCamera?.mode].join('/');
   if(key!==cache.key){
     ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,sheet.width,sheet.height);
     cache.boxes=[];const state={...v,hitboxes:cache.boxes};
-    ctx.setTransform(ratio,0,0,ratio,0,-offset);drawTop(ctx,state,worldId,dailyDone);
+    ctx.setTransform(ratio,0,0,ratio,0,-offset);drawTop(ctx,state,worldId);
     ctx.setTransform(ratio,0,0,ratio,0,topPixels-bottomY*ratio);drawBottom(ctx,state);
     cache.key=key;
   }

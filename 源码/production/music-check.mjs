@@ -45,7 +45,7 @@ assert.ok(tones()>hidden);
 
 // Test the real ad and visibility adapter, including platforms with an incomplete WebAudio graph.
 for(const mode of ['full','no-filter','no-oscillator','no-ramp']){
-  let now=50,closeAd,closeInterstitial,hide,show,voiceOver;
+  let now=50,closeAd,closeInterstitial,hide,show,voiceOver,interrupt,resume;
   const tracks=[],played=[];
   const node=()=>({connect(dest){this.dest=dest;},disconnect(){this.dest=null;}});
   const param=()=>({value:1,setTargetAtTime(v){this.value=v;},setValueAtTime(v){this.value=v;},
@@ -62,6 +62,7 @@ for(const mode of ['full','no-filter','no-oscillator','no-ramp']){
     async resume(){this.state='running';},async suspend(){this.state='suspended';}};
   const wx={createCanvas:()=>({}),createWebAudioContext:()=>ac,
     onHide(fn){hide=fn;},onShow(fn){show=fn;},
+    onAudioInterruptionBegin(fn){interrupt=fn;},onAudioInterruptionEnd(fn){resume=fn;},
     createRewardedVideoAd:()=>({onClose(fn){closeAd=fn;},onError(){},async load(){},async show(){}}),
     createInterstitialAd:()=>({onClose(fn){closeInterstitial=fn;},async show(){}})};
   const host=wechatHost(wx,{}, {rewardedAdUnitId:'fixture',interstitialAdUnitId:'fixture'});
@@ -72,14 +73,16 @@ for(const mode of ['full','no-filter','no-oscillator','no-ramp']){
   engine.tick();
   assert.equal(played.length,0,'saved music preference');
   engine.configChange('music',true);
-  const chord=()=>{
+  const chord=(board=false)=>{
     const count=played.length;
     engine.tick();engine.tick();
-    assert.equal(played.length-count,3,mode+' one downbeat, including melody and bass');
-    const [bass,lead]=played.slice(count);
+    const downbeat=played.slice(count);
+    assert.equal(downbeat.length,board?(mode==='full'?5:4):3,mode+' single scene downbeat');
+    const bass=downbeat[board?2:0],lead=downbeat[board?0:1];
     assert.ok(bass.at>=now&&lead.at<now+.15);
     assert.equal(bass.dest?.dest??null,mode==='full'||mode==='no-filter'?tracks[1]:tracks[0]);
-    assert.ok(tracks[1].gain.value>.35&&tracks[3].gain.value>.45,'audible mix before any moves');
+    assert.ok(tracks[1].gain.value>.35&&tracks[3].gain.value>0,'audible mix before any moves');
+    assert.equal(tracks[3].gain.value,board?.09:.47);
     if(mode==='no-oscillator'||mode==='no-ramp'){
       for(const key of [bass,lead]){
         const samples=key.buffer.getChannelData(0);
@@ -109,15 +112,24 @@ for(const mode of ['full','no-filter','no-oscillator','no-ramp']){
     chord();
   }
   hide();stopped();now+=12;show();chord();
+  interrupt();stopped();now+=1;hide();resume();assert.ok(host.audioBlocked());show();chord();
+  interrupt();hide();show();assert.ok(host.audioBlocked());resume();chord();
   engine.configChange('volume',0);
   stopped();now+=3;engine.tick();stopped();
   engine.configChange('volume',.375);
   assert.equal(tracks[0].gain.value,.375);
   chord();
   for(const section of [1,2,3,4,0]){
-    engine.enter(section);stopped();chord();
+    engine.enter(section);stopped();chord(true);
+    engine.mode(false,false,true);
+    assert.equal(tracks[3].gain.value,.24);assert.equal(tracks[2].gain.value,.30);
+    engine.mode(true,false,true);
+    assert.equal(tracks[3].gain.value,.55);
+    engine.mode(false,false,false);
+    assert.equal(tracks[2].gain.value,0);
     now+=.05;
   }
+  engine.station();stopped();chord();
   engine.halt();stopped();
 }
 console.log('首页首触、设置持久化、开局与回站、前后台、双广告恢复、报站避让、五章旋律和四种音频能力均通过。');

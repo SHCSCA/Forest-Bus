@@ -25,9 +25,9 @@ async function launch(screen,mode){
       receive({from:'daily',day:'2026-12-14',v:'1'});
     }}:{}});
   g.tick(1900);
-  if(mode===0){g.tap('daily');g.tick(240);g.tap('dailyStart');}
+  if(mode===0){g.tap('challengeHub');g.tap('daily');g.tick(240);g.tap('dailyStart');}
   else if(hand){
-    g.tap('handBook');
+    g.tap('challengeHub');g.tap('handBook');
     if(mode==='advanced')g.tap('handBook',69);
     g.tap('handStart',mode==='advanced'?69:1);
   }else if(!share)g.tap('play');
@@ -56,7 +56,7 @@ async function launch(screen,mode){
     assert.ok(caption.includes(count+' 位候车')||share,info);
     if(hand){
       assert.equal(timer,null);
-      assert.equal(rows[0].value,(mode==='advanced'?'同色进阶':'一手入门')+' · 第 1 题');
+      assert.equal(rows[0].value,(mode==='advanced'?'同色进阶':'解谜入门')+' · 第 1 题');
       assert.equal(clocks.length,0);
       assert.ok(g.target('handBook')&&!g.target('clue'));
       return;
@@ -86,7 +86,7 @@ async function launch(screen,mode){
     if(seconds>45)assert.ok(b>r,info+' 正常时为绿色');
     else if(seconds>15)assert.ok(r>b&&b>55,info+' 末45秒为橙色');
     else if(seconds)assert.ok(r>b*2,info+' 末15秒为红色');
-    const buttons=['clue','map','settings','restart'].map(k=>g.target(k));
+    const buttons=['clue','map','settings','pause'].map(k=>g.target(k));
     assert.ok(buttons.every(b=>b&&b.y===stage.controlsY&&b.y>=stage.headerY+46&&b.y>=stage.capBottom));
     for(let i=1;i<buttons.length;i++)assert.ok(buttons[i].x>=buttons[i-1].x+buttons[i-1].w);
   }

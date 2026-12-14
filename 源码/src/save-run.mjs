@@ -1,5 +1,6 @@
 import {releaseConfig} from './release-config.mjs';
 import {restoreTimer} from './energy.mjs';
+import {validDay} from './game-date.mjs';
 
 export function storageBytes(value) {
   const text=JSON.stringify(value);
@@ -21,6 +22,17 @@ function validState(s) {
 export function cleanRun(run, count=releaseConfig.totalStops) {
   if(!run||!Number.isInteger(run.id)||run.id<1||run.id>count)return null;
   if(run.restart)return {id:run.id,restart:true};
+  return cleanBoard(run,releaseConfig.runBytes);
+}
+
+// 每日盘独立于 1–200 站的主线续玩槽。只留一局，并为主线及伙伴奖励留出空间。
+export function cleanDailyRun(run) {
+  if(run?.id!==0||!validDay(run.day)||!run.board||!Number.isFinite(run.timer?.remaining))return null;
+  const board=cleanBoard(run,80_000);
+  return board&&{...board,day:run.day};
+}
+
+function cleanBoard(run,limit) {
   if(!validState(run.state))return null;
   const data={id:run.id,board:typeof run.board==='string'?run.board:undefined,state:run.state,
     history:(Array.isArray(run.history)?run.history:[]).slice(-releaseConfig.historyLimit).filter(validState),
@@ -28,6 +40,6 @@ export function cleanRun(run, count=releaseConfig.totalStops) {
     timestamp:Number.isSafeInteger(run.timestamp)?run.timestamp:0};
   if(run.timer&&Number.isFinite(run.timer.remaining))data.timer=restoreTimer(run.timer);
   if(Number.isSafeInteger(run.stats?.elapsedMs)&&run.stats.elapsedMs>=0)data.stats.elapsedMs=run.stats.elapsedMs;
-  while(data.history.length && storageBytes(data)>releaseConfig.runBytes)data.history.shift();
-  return storageBytes(data)<=releaseConfig.runBytes?data:null;
+  while(data.history.length && storageBytes(data)>limit)data.history.shift();
+  return storageBytes(data)<=limit?data:null;
 }

@@ -10,7 +10,7 @@ const landmarks=Array.from({length:10},(_,i)=>i+1);
 const full={next:200,tickets:360,cleared,owned,adWatchTotal:15,
   builtLandmarks:{world1:landmarks,world2:landmarks}};
 const nav=['worldPanel','shop','diary','rank'];
-const sides=['map','daily','guide','gameClub'];
+const sides=['map','challengeHub','guide','gameClub'];
 const decor=new Set(owned.map(id=>media.get('decor/'+String(id).padStart(2,'0')+'.webp')));
 const sceneFor={lake:{red:'lake-bell',blue:'lake-cup',yellow:'lake-boat'},
   sakura:{red:'sakura-lamp',blue:'sakura-firefly',yellow:'sakura-chime'}};
@@ -38,14 +38,14 @@ for(const [width,height,kind,viewport] of [
   assert.equal(build.y,play.y+play.h+6);
   assert.equal(build.h,48);
   assert.ok([shop,journal,rank].every(item=>item.y===build.y&&item.h===build.h));
-  const [map,daily,guide,gameClub]=sides.map(action=>g.target(action,'side'));
-  const hand=g.target('handBook','side');
+  const [map,hub,guide,gameClub]=sides.map(action=>g.target(action,'side'));
   assert.ok(map.x+map.w<=62);
   assert.ok([guide,gameClub].every(box=>box.x>=313));
-  assert.ok([map,guide,gameClub].every(box=>box.h===44&&box.w===44));
+  assert.ok([map,hub,guide,gameClub].every(box=>box.h===44&&box.w===44));
   assert.equal(map.y,guide.y);assert.ok(Math.abs(gameClub.y-guide.y-58)<1e-9);
-  assert.ok([daily,hand].every(b=>b.w===60&&b.h===62&&b.x>=0&&b.x+b.w<=66));
-  assert.ok(daily.y>=map.y+map.h+8&&hand.y>=daily.y+daily.h+7&&hand.y+hand.h<play.y);
+  assert.equal(hub.x,map.x);assert.equal(hub.y,gameClub.y);
+  assert.ok(hub.y>=map.y+map.h+8&&hub.y+hub.h<play.y);
+  assert.ok(!g.target('daily')&&!g.target('handBook'));
   assert.ok(g.target('map','stars')&&g.target('shop','tickets'));
   assert.equal(g.target('skinPanel'),undefined);
   assert.equal(g.target('previewDecor'),undefined);

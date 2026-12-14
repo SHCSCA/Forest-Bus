@@ -311,14 +311,14 @@ async function checkBuild(project){
   assert.equal(beginner.game.view().timer,null,'normal tutorial play is untimed');
   beginner.tap('car',readJson('levels.json')[0].route[0]);
   assert.equal(beginner.game.view().state.moves,1);
-  beginner.tap('restart');
-  beginner.tap('restart');
+  beginner.tap('pause');beginner.tap('restart');
+  beginner.tick(330);beginner.tap('restartYes');
   assert.equal(beginner.game.view().state.moves,0,'tutorial retries remain free when the player has no coffee');
   assert.equal(beginner.game.view().coffee.count,0);
 
   const daily=run({schema:3,progress:{}});
   daily.tick(1500);
-  daily.tap('daily');
+  daily.tap('challengeHub');daily.tap('daily');
   assert.equal(daily.game.view().panel.name,'dailyIntro');
   daily.tap('dailyStart');
   assert.equal(daily.game.view().timer.remaining,roundMs,'daily dispatch is timed for new players too');
@@ -330,7 +330,7 @@ async function checkBuild(project){
   assert.equal(practice.game.view().timer,null,'free practice on a high-peak station has no timer');
   practice.tap('car',readJson('levels.json')[14].route[0]);
   assert.equal(practice.game.view().state.moves,1);
-  practice.tap('restart');practice.tap('restart');
+  practice.tap('pause');practice.tap('restart');practice.tick(330);practice.tap('restartYes');
   assert.equal(practice.game.view().state.moves,0,'retrying free practice works with no coffee');
   assert.equal(practice.game.view().coffee.count,0);
   assert.equal(practice.game.view().timer,null);

@@ -1,6 +1,6 @@
 import {drawTutorialLayer,drawMechanicHint,drawPreview} from './tutorial-paint.mjs';
 import {drawSituation} from './event-paint.mjs';
-import {handControls,handBoard,handBook,handResultCard,dailyIntro} from './hand-paint.mjs';
+import {handControls,handBoard,handBook,handResultCard,dailyIntro,challengeHub} from './hand-paint.mjs';
 import {drawBook,drawMechanic} from './guide-book.mjs';
 import {paintRankPanel} from './rank-draw.mjs';
 import {paintPrivacyCard} from './privacy-card.mjs';
@@ -49,7 +49,7 @@ function gameBoard(c,media,view) {
   const headerTextW=timerVisible?headW-timerW-26:headW-19-(fly?76:0);
   wood(c,11,stage.headerY,headW,46);
   const hand=view.hand;
-  const mode=hand&&(hand.design?'试驾 · '+hand.design.name:hand.advanced?'同色进阶 · 第 '+(hand.id-68)+' 题':'一手入门 · 第 '+hand.id+' 题');
+  const mode=hand&&(hand.design?'试驾 · '+hand.design.name:hand.advanced?'同色进阶 · 第 '+(hand.id-68)+' 题':'解谜入门 · 第 '+hand.id+' 题');
   const daily=level.id===0,station=String(level.id).padStart(2,'0')+' 站';
   const compact=timerVisible&&headerTextW<13*(level.title.length+3.5);
   const title=mode||(daily?'每日加急':compact?station:station+' · '+level.title);
@@ -72,7 +72,11 @@ function gameBoard(c,media,view) {
     button(c,hitboxes,'',183,controls,39,30,'clue',null,'cream','clue');
     button(c,hitboxes,'',229,controls,39,30,'map',null,'cream','map');
     button(c,hitboxes,'',275,controls,39,30,'settings',null,'cream','sound');
-    button(c,hitboxes,'',321,controls,39,30,view.magnetPick?'cancelMagnet':'restart',null,'cream',view.magnetPick?'close':'undo');
+    if(view.magnetPick)button(c,hitboxes,'',321,controls,39,30,'cancelMagnet',null,'cream','close');
+    else{
+      button(c,hitboxes,'',321,controls,39,30,'pause');
+      pauseMark(c,340.5,controls+15,warm);
+    }
   }
   if(view.streak){
     rect(c,17,controls+1,69,25,7,view.streak>=5?'#e7b562':'#f5e0a7','#8f6239',.8);
@@ -126,9 +130,16 @@ function gameBoard(c,media,view) {
   if(!view.panel){drawSituation(c,view);drawMechanicHint(c,view);drawTutorialLayer(c,view);drawPreview(c,view);}
 }
 
+function pauseMark(c,x,y,color){
+  for(const dx of [-3.7,3.7])rect(c,x+dx-2,y-6.5,4,13,1.4,color);
+}
+function clockText(remaining){
+  const seconds=Math.ceil(remaining/1000);
+  return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+}
 function drawTimer(c,v,headW,w){
   const {remaining,warningAt}=v.timer, urgent=remaining<=15000,amber=remaining<=45000;
-  const seconds=Math.ceil(remaining/1000),value=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+  const value=clockText(remaining);
   const x=headW+2-w,y=v.stage.headerY+23,small=w<80;
   const ink=urgent?'#a32c28':amber?'#965019':'#25604e';
   const pulse=v.reduce?0:urgent?.5+.5*Math.cos(v.t*Math.PI/500):Math.sin(Math.PI*clamp((v.t-warningAt)/380));
@@ -200,6 +211,40 @@ function card(c,v,title,body,actions,options={}) {
     const size=a.small?220:w-38;
     button(c,v.hitboxes,a.label,x+(w-size)/2,position,size,35,a.action,a.value,a.kind??(i===0?'main':'cream'),a.icon);
   }
+}
+function pauseMenu(c,v){
+  const y=v.stage.h/2-155,cx=187.5,daily=v.level.id===0;
+  const {protectedStop}=v.panel;
+  const saves=!v.practice&&!protectedStop&&!v.dayExpired;
+  const caption=v.practice?'试玩进度不保存，主线不受影响。':
+    protectedStop?'保留第 '+protectedStop+' 站的进度，本次重玩不保存。':
+    v.dayExpired?'已过零点，离开后本班结束。':
+    daily?'回站保留盘面和余时，今天可继续。':'回站保留进度和连胜，不扣咖啡。';
+  const info=v.practice?(v.challengeText?'好友试玩':'自由试玩'):daily?'每日加急':'第 '+v.level.id+' 站';
+  const detail=info+'   ·   已走 '+v.state.moves+' 步'+(v.timer?'   ·   剩余 '+clockText(v.timer.remaining):'');
+  wood(c,27,y,321,310,16);
+  oval(c,cx-59,y+42,13,13,'#3b765a');
+  pauseMark(c,cx-59,y+42,paper);
+  label(c,'暂停调度',cx+18,y+42,23,warm,{align:'center',bold:true,serif:true});
+  rect(c,50,y+69,275,32,13,'#fffaec','#ddc9a5',.8);
+  label(c,detail,cx,y+85,13,forest,{align:'center',bold:true,max:257});
+  label(c,caption,cx,y+121,12.4,'#68513b',{align:'center',max:276});
+  button(c,v.hitboxes,'继续调度',50,y+145,275,42,'close',null,'main','play');
+  button(c,v.hitboxes,saves?'保存并回车站':'返回车站',50,y+197,275,42,'pauseHome');
+  button(c,v.hitboxes,'重新开始',93,y+252,189,35,'restart',null,'cream','undo');
+}
+function confirmRestart(c,v){
+  const used=v.state.moves>0,free=!used||freeRetry(v.level,v.practice),infinite=!free&&v.coffee.infiniteUntil>Date.now();
+  const cost=free?'本次免费':infinite?'无限咖啡生效中':'需 1 杯咖啡';
+  const risk=used&&!v.practice&&v.level.id>0&&!v.profile.cleared.includes(v.level.id)&&v.profile.streak;
+  const body='重新开始会重置当前盘面，'+cost+'。'+(risk?'\n将中断当前 '+risk+' 连胜'+(risk>=3?'并失去金冠。':'。'):'');
+  // 二次确认与上屏的重开按钮错位，弹窗出现阶段不接受连续点按。
+  const ready=v.panelAge>=300;
+  card(c,v,'重新开始本班？',body,[
+    {label:'返回暂停菜单',action:'close'},
+    {label:free||infinite?'确认免费重开':'确认扣 1 杯咖啡重开',action:ready?'restartYes':null,
+      value:infinite?'infinite':null,kind:ready?'cream':'silent'}
+  ],{h:236});
 }
 function settings(c,v) {
   const {audio,hitboxes,prefs}=v,h=467,y=(v.stage.h-h)/2;
@@ -319,14 +364,15 @@ export function render(context,v,media) {
     else home(c,media,v);
   }
   else {
-    gameBoard(c,media,v.boardPauseAt!=null?{...v,t:v.boardPauseAt}:v);
-    urgentEdge(c,v);
+    const freeze=v.boardPauseAt??v.pausedAt;
+    gameBoard(c,media,freeze!=null?{...v,t:freeze}:v);
+    if(v.pausedAt==null)urgentEdge(c,v);
   }
   const panel=v.panel;
   if(panel){
     // 弹窗显示期间拦截底层点击。
     v.hitboxes=hitList(v);
-    const cardPanel=['settings','suggestions','receipt','mechanic','story','memory','win','lost','ad','tip','restart','decorPreview','skinPreview','coffee','timeout','dialect','handDone','chooseTrail'].includes(panel.name);
+    const cardPanel=['settings','suggestions','receipt','mechanic','story','memory','win','lost','ad','tip','pause','restart','decorPreview','skinPreview','coffee','timeout','dialect','handDone','chooseTrail'].includes(panel.name);
     const center=v.stage.h/2;
     const timeoutRescue=panel.name==='timeout'&&v.canReward&&v.timer.extensions<2;
     const showImmediately=v.reduce||panel.name==='timeout'&&!timeoutRescue;
@@ -339,6 +385,7 @@ export function render(context,v,media) {
       c.translate(187.5,center);c.scale(spring,spring);c.translate(-187.5,-center);
     }
     if(panel.name==='map')mapPage(c,media,v);
+    else if(panel.name==='challengeHub')challengeHub(c,media,v);
     else if(panel.name==='handBook')handBook(c,media,v);
     else if(panel.name==='dailyIntro')dailyIntro(c,media,v);
     else if(panel.name==='growth')growthPage(c,media,v);
@@ -444,13 +491,9 @@ export function render(context,v,media) {
         label(c,'会替换「'+current+'」',width/2,center+79,12,'#975628',{align:'center',bold:true,max:282});
         label(c,'原装扮仍在收藏里，可重新摆放',width/2,center+97,10.5,'#744e36',{align:'center'});
       }else if(!owned&&!ready)label(c,'还差 '+Math.max(0,price-v.profile.tickets)+' 张车票',width/2,center+86,11,'#975628',{align:'center'});
-    } else if(panel.name==='restart') {
-      const body=freeRetry(v.level,v.practice)?(v.practice?'自由试玩重来免费。':'教学站重来免费。'):'本班重新开始需 1 杯咖啡。';
-      card(c,v,'从头再来一局？',body,[
-        {label:'继续调度',action:'close'},
-        {label:'确认重来',action:'restart'}
-      ],{h:234});
-    } else if(panel.name==='win') {
+    } else if(panel.name==='pause')pauseMenu(c,v);
+    else if(panel.name==='restart')confirmRestart(c,v);
+    else if(panel.name==='win') {
       const title=panel.weekTrip?'周主题 · 重温完成':v.practice?'本次试玩发车完毕':v.level.id===0?'每日加急 · 全部送达':v.level.id===v.levels.length?'两百站 · 全线通车':v.level.id===100?'百站归巢':'本班次全部送达';
       const bonus=panel.reward+(panel.double?panel.reward:0);
       const body=v.practice?'站台上的乘客都已上车。':(panel.reward?'获得 '+bonus+' 张车票'+(v.state.waveEarned?'，含顺风绿波加成。':'。'):'本班次已经领过车票。');
@@ -520,7 +563,7 @@ export function render(context,v,media) {
     rect(c,32,y,311,23,7,'#344537ef','#c8ac80');
     label(c,v.caption,width/2,y+12,11,'#fff6e5',{align:'center',bold:true,max:293});
   }
-  if(v.toast&&!['shop','growth','dailyIntro','handBook'].includes(panel?.name)){
+  if(v.toast&&!['shop','growth','challengeHub','dailyIntro','handBook'].includes(panel?.name)){
     const y=panel?77:135;
     rect(c,20,y,335,23,6,'#304e3ce9');
     label(c,v.toast,187.5,y+12,11.6,'#fff2cf',{align:'center',bold:true,max:315});

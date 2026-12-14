@@ -2,13 +2,22 @@ import {logGameError,reportFailure} from './diagnostics.mjs';
 import {releaseConfig} from './release-config.mjs';
 import {stereoPanner,vistaMix} from './vista-sound.mjs';
 
+// 五章保留早期版乐谱和配器。候车旋律借用第一章开头四音，独立编排。
 const musicScores=[
-  {base:60,shape:'guitar',env:'birds',bass:[0,5,7,0,9,5,2,7],tune:[4,7,9,7,2,-1,4,2,12,9,7,9,5,4,2,-1]},
-  {base:55,shape:'pluck',env:'water',bass:[0,4,5,7,0,9,5,7],tune:[7,9,11,7,9,7,2,-1,4,7,12,9,7,5,2,7]},
-  {base:65,shape:'celesta',env:'leaves',bass:[0,9,5,7,0,2,5,7],tune:[0,4,7,4,9,-1,7,2,4,7,9,12,9,7,7,-1]},
-  {base:62,shape:'rhodes',env:'cicada',bass:[0,5,4,7,0,9,5,7],tune:[7,4,2,0,4,7,9,-1,9,7,4,2,5,4,2,0]},
-  {base:58,shape:'box',env:'crickets',bass:[0,5,0,7,9,5,2,7],tune:[12,7,9,5,4,-1,2,7,12,9,7,9,5,4,2,-1]}
+  {base:60,shape:'guitar',env:'birds',bass:[0,5,7,0,9,5,2,7],tune:[4,7,9,7,4,-1,2,0,4,2,0,2,4,7,9,-1]},
+  {base:55,shape:'pluck',env:'water',bass:[0,4,5,7,0,9,5,7],tune:[7,9,12,9,7,4,2,-1,4,7,9,-1,7,4,2,0]},
+  {base:65,shape:'celesta',env:'leaves',bass:[0,9,5,7,0,2,5,7],tune:[0,4,7,11,9,-1,7,4,2,7,9,12,11,9,7,-1]},
+  {base:62,shape:'rhodes',env:'cicada',bass:[0,5,4,7,0,9,5,7],tune:[7,4,2,0,2,4,-1,7,9,7,4,2,5,4,2,0]},
+  {base:58,shape:'box',env:'crickets',bass:[0,5,0,7,9,5,2,7],tune:[12,9,7,4,5,-1,4,0,2,4,7,9,7,4,2,-1]}
 ];
+// 湖畔候车，16 小节约 40 秒。负数留给湖水、风声和报站。
+const stationTune=[
+  64,67,69,67, 64,-1,62,60, 62,64,67,-1, 62,-1,-1,-1,
+  64,67,69,72, 71,-1,67,64, 65,64,62,-1, 60,-1,-1,-1,
+  69,-1,72,76, 74,72,71,-1, 67,-1,64,67, 69,-1,-1,-1,
+  64,67,69,67, 65,-1,64,62, 60,-1,64,62, 60,-1,-1,-1
+];
+const stationRoots=[48,45,50,43,48,52,41,48,45,43,48,41,48,41,43,48];
 const hz=(n)=>440*2**((n-69)/12);
 const notes=[0,2,4,7,9,12];
 const defaultAudio={music:true,fx:true,voice:true,calls:true,volume:.75};
@@ -31,7 +40,8 @@ export function createAudio(host) {
   config.calls=typeof saved.calls==='boolean'?saved.calls:config.voice;
   if(Number.isFinite(saved.volume)) config.volume=Math.max(0,Math.min(1,saved.volume));
   // 首页也有旋律。首次手势前没有创建音频上下文，不会自动播放。
-  let context,master,music,rhythm,lead,effects,ambient,soundBed,score=0,running=true,paused=false;
+  let context,master,music,rhythm,lead,effects,ambient,soundBed,score=-1,running=true,paused=false;
+  let stationBeat=0,quiet=false;
   let tourLeft,tourRight,tourWorld=0,tourNext=0,tourBeat=0;
   let beat=0,next=0,raised=false,intense=false,flow=false,lastCue=-Infinity,announcement=null,animal=null;
   const clips=new Map();
@@ -50,8 +60,21 @@ export function createAudio(host) {
       try{node.disconnect();}catch{}
       for(const input of inputs)try{input.disconnect();}catch{}
     }
-    function stop(){
+    function stop(fade=false){
       if(ended)return;
+      // 场景切换让当前音符短暂收尾，未发声的音符及切后台、静音仍立即取消。
+      if(fade&&start<timer()){
+        const gain=inputs[inputs.length-1]?.gain,at=timer();
+        if(gain?.cancelScheduledValues&&gain.linearRampToValueAtTime){
+          try{
+            const value=gain.value;
+            gain.cancelScheduledValues(at);
+            gain.setValueAtTime(value,at);
+            gain.linearRampToValueAtTime(0,at+.035);
+            node.stop(at+.04);return;
+          }catch{}
+        }
+      }
       finish();
       try{node.stop();}catch{}
     }
@@ -74,8 +97,8 @@ export function createAudio(host) {
       throw error;
     }
   }
-  function stopMusic(){
-    for(const stop of liveMusic)stop();
+  function stopMusic(fade=false){
+    for(const stop of liveMusic)stop(fade);
     next=timer()+.04;
     tourNext=next;
     beat-=beat%8;
@@ -115,14 +138,17 @@ export function createAudio(host) {
   function mix() {
     param(master,paused?0:config.volume);
     const damp=announcement ? .64 : 1;
-    const bed=config.music&&running?damp*(tourWorld?.72:1):0;
-    param(music,bed*(intense?.48:.44),.085);
-    param(rhythm,bed*(raised?.34:intense?.30:flow?.23:0),.12);
-    param(lead,bed*(raised?.64:flow?.60:.56),.085);
+    const bed=config.music&&running?damp*(quiet?.48:tourWorld?.72:1):0;
+    const home=score<0;
+    const ease=!home&&!flow&&!raised&&!intense&&!quiet&&!announcement ? .36 : .10;
+    param(music,bed*(home?.38:intense?.54:.44),.11);
+    param(rhythm,bed*(raised?.44:intense?.32:flow?.30:0),ease);
+    param(lead,bed*(home?.47:raised?.55:flow?.24:.09),ease);
     param(ambient,tourWorld&&config.music?.34:bed*(intense?.22:.33));
     param(effects,config.fx?.8:0);
   }
   function unlock() {
+    if(paused||host.audioBlocked?.())return;
     const now=host.clock?.()??Date.now();
     if(!graphReady&&now<retryAt)return;
     try {
@@ -172,7 +198,7 @@ export function createAudio(host) {
     o.frequency.setValueAtTime(f,start);
     if(f!==end) o.frequency.exponentialRampToValueAtTime(end,start+len*.85);
     e.gain.setValueAtTime(.0001,start);
-    const sustained=dest===lead||dest===music;
+    const sustained=score<0&&(dest===lead||dest===music);
     e.gain.linearRampToValueAtTime(volume,start+(sustained?.025:.009));
     if(sustained)e.gain.exponentialRampToValueAtTime(volume*.23,start+len*.6);
     e.gain.exponentialRampToValueAtTime(.0001,start+len);
@@ -193,10 +219,12 @@ export function createAudio(host) {
     e.gain.exponentialRampToValueAtTime(.0001,start+len);
     startNode(o,dest,[f,e],start,start+len+.012);
   }
-  function key(dest,pitch,t,len,volume,wave){
-    const f=hz(pitch);
+  function key(dest,f,t,len,volume,wave='sine',end=f){
+    // 原版短拨弦的衰减比车站长音快。只补偿音符响度，保留原有音高、时值和报站增益。
+    const melodic=dest===lead||dest===music;
+    const level=score<0?.76:melodic?1.82:dest===rhythm?1.44:1;
     if(tones){
-      try{return note(dest,f,t,len,volume,wave);}
+      try{return note(dest,f,t,len,volume*level,wave,end);}
       catch(error){if(!pcm)throw error;tones=false;logGameError('audio.piano',error);}
     }
     // 部分微信环境仅支持 BufferSource，直接写入单声道琴音，不依赖滤波器或包络接口。
@@ -204,8 +232,10 @@ export function createAudio(host) {
     const data=buffer.getChannelData(0),delta=2*Math.PI*f/rate;
     const sine=Math.sin(delta),cosine=Math.cos(delta);
     let x=1,y=0;
+    const attack=score<0?525:198;
+    // BufferSource 的平方衰减比振荡器的短包络长，避免二次提亮。
     for(let i=0;i<n;i++){
-      data[i]=volume*Math.min(1,i/525)*(1-i/n)**2*y*(1+.18*x);
+      data[i]=volume*Math.min(1,i/attack)*(1-i/n)**2*y*(1+.18*x);
       const nx=x*cosine-y*sine;
       y=y*cosine+x*sine;x=nx;
     }
@@ -213,34 +243,47 @@ export function createAudio(host) {
     src.buffer=buffer;
     startNode(src,dest,[],Math.max(t,timer()+.001));
   }
+  function stationSong(t,step){
+    const pos=step%8,bar=(step>>3)%16,root=stationRoots[bar];
+    if(pos===0)key(music,hz(root),t,1.35,.128,'triangle');
+    if(pos===3||pos===6&&bar%4!==3)key(music,hz(root+(pos===3?7:12)),t,.58,.067,'triangle');
+    if(pos%2)return;
+    const pitch=stationTune[bar*4+pos/2];
+    if(pitch<0)return;
+    const f=hz(pitch);
+    key(lead,f,t+.012,pos===0?1.18:.76,pos===0?.123:.092);
+    if(pos===0)key(lead,f*2,t+.016,.29,.023);
+  }
   function song(t,step) {
-    // 八小节问答，第二遍加入轻声高音。每小节用根音、五度、三度和五度分解和弦。
-    const s=musicScores[score],bar=step>>3&7,pos=step%8,repeat=step%128>=64;
-    const root=s.bass[bar],third=[2,4,9].includes(root)?3:4;
-    if(pos%2===0){
-      const offset=[-12,-5,third,-5][pos/2];
-      key(music,s.base+root+offset,t,pos===0?1.84:1.17,pos===0?.168:.112,'triangle');
+    const s=musicScores[score], transpose=raised?2:0;
+    const index=step%16;
+    const pitch=hz(s.base+transpose+s.tune[index]);
+    const bass=hz(s.base+transpose-12+s.bass[Math.floor(step/4)%s.bass.length]);
+    const long=s.shape==='rhodes'||s.shape==='box';
+    if(s.tune[index]>=0) {
+      key(lead,pitch,t,long?.55:.24,.134,long?'sine':'triangle');
+      key(lead,pitch*(s.shape==='celesta'?3.02:2),t,.17,.030);
     }
-    const index=bar*2+(pos>=4?1:0),melody=s.tune[index];
-    if(pos%4===0&&melody>=0){
-      const pitch=s.base+melody;
-      const long=pos===0&&s.tune[index+1]<0;
-      key(lead,pitch,t+.012,long?2.56:1.63,pos===0?.19:.16,s.shape==='pluck'?'triangle':'sine');
-      key(lead,pitch+(s.shape==='celesta'?19:12),t+.016,s.shape==='box'?.80:.48,s.shape==='rhodes'?.021:.032);
+    if(index%4===0){
+      key(music,bass*.5,t,.41,.125,'triangle');
+      key(music,bass*.751,t+.014,.28,.049);
     }
-    if((pos===6&&bar%2===0)||(repeat&&pos===3))key(lead,s.base+root+(repeat?12:7),t,.72,.074);
+    if(index%4===2) {
+      key(music,bass*1.5,t,.22,.05);
+      key(music,bass*2,t+.027,.26,.045);
+    }
     if(!synthReady||!tones)return;
-    if((raised||flow||intense)&&pos%2===1)noise(rhythm,intense?1400:3700,t,.055,.072);
-    if((raised||flow||intense)&&pos%4===0)note(rhythm,intense?87:158,t,.101,.102,'sine',intense?61:123);
+    if(index%2===1)noise(rhythm,intense?1400:3700,t,.055,.092);
+    if(index%4===0)key(rhythm,intense?87:158,t,.101,.102,'sine',intense?61:123);
     const env=s.env;
-    if(step%32===11) {
+    if(index===3||index===11) {
       if(env==='birds'||env==='crickets') {
         const f=env==='birds'?1850:2500;
-        note(ambient,f,t,.085,.028,'sine',f*1.35);
-        note(ambient,f*1.3,t+.12,.07,.020,'sine',f*.9);
+        key(ambient,f,t,.085,.028,'sine',f*1.35);
+        key(ambient,f*1.3,t+.12,.07,.020,'sine',f*.9);
       } else noise(ambient,env==='water'?1030:env==='cicada'?3200:1550,t,.42,.042);
     }
-    if(env==='cicada'&&pos===1) noise(ambient,420,t,.15,.045);
+    if(env==='cicada'&&index%4===1) noise(ambient,420,t,.15,.045);
   }
   function tick() {
     if(paused)return;
@@ -265,25 +308,31 @@ export function createAudio(host) {
       if(next<now-.18){next=now+.025;beat+=beat%2;}
       while(next<now+.18) {
         const at=next;
-        next+=30/(releaseConfig.chapterBpms[score]*.81);
-        song(at,beat++);
+        next+=30/(score<0?96:releaseConfig.chapterBpms[score]);
+        if(score<0)stationSong(at,beat++);
+        else song(at,beat++);
       }
     } catch(error){musicRetryAt=timer()+2;logGameError('audio.music',error);}
   }
-  function enter(section) {
-    const nextScore=musicScores[section]?section:0;
-    if(score!==nextScore || !running){stopMusic();beat=0;}
+  function changeScene(nextScore){
+    if(score!==nextScore||!running){
+      if(score<0)stationBeat=beat-beat%8;
+      stopMusic(true);
+      beat=nextScore<0?stationBeat:0;
+    }
     clearVista();
-    score=nextScore;running=true;tourWorld=0;raised=false;intense=false;flow=false;mix();
+    score=nextScore;running=true;tourWorld=0;raised=false;intense=false;flow=false;quiet=false;mix();
   }
+  function enter(section){changeScene(musicScores[section]?section:0);}
+  function station(){changeScene(-1);}
   function tour(world=0) {
     if(world!==tourWorld){tourWorld=world;tourNext=timer();tourBeat=0;}
     if(world){unlock();running=true;}
     mix();
   }
-  function mode(wave,pressure,moving=false) {
-    if(raised===wave&&intense===pressure&&flow===moving)return;
-    raised=wave;intense=pressure;flow=moving;mix();
+  function mode(wave,pressure,moving=false,soft=false) {
+    if(raised===wave&&intense===pressure&&flow===moving&&quiet===soft)return;
+    raised=wave;intense=pressure;flow=moving;quiet=soft;mix();
   }
   function halt() {
     running=false;tourWorld=0;
@@ -478,5 +527,5 @@ export function createAudio(host) {
   function ticketTick(i){
     if(Number.isInteger(i)&&i>=0&&i<ticketNotes.length)play('ticket',{index:i});
   }
-  return {config,unlock,tick,enter,halt,tour,pause,mode,play,ticketTick,stopEffects,cue,chirp,vistaCue,clearVista,hush,configChange,restore};
+  return {config,unlock,tick,enter,station,halt,tour,pause,mode,play,ticketTick,stopEffects,cue,chirp,vistaCue,clearVista,hush,configChange,restore};
 }

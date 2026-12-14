@@ -8,6 +8,7 @@ import {decorAtStation,equippedInSlot,stationDecorPlace} from './station-decor.m
 import {changeEnergy,coffeePrice} from './energy.mjs';
 import {findSkin,setWorn,skinStatus,validOneHand} from './skins.mjs';
 import {growthView,recordWeek,resetHeartReady,wearHonor} from './growth-model.mjs';
+import {cleanDailyRun} from './save-run.mjs';
 
 const memoryStops=new Set(memories.map(item=>item[0]));
 const bossSet=new Set(bossStops);
@@ -82,6 +83,17 @@ function friendship(p,{kind,color,on}){
 export function applySaveEvent(p,op,count=releaseConfig.totalStops) {
   resetHeartReady(p);
   switch(op.kind) {
+    case 'dailyPause': {
+      if(op.clear){
+        if(p.dailyPause?.day!==op.clear)return already;
+        delete p.dailyPause;
+      }else{
+        const paused=cleanDailyRun(op.run);
+        if(!paused)return refused;
+        p.dailyPause=paused;
+      }
+      return accepted;
+    }
     case 'heartClaim':case 'friendWear':return friendship(p,op);
     case 'honor':return wearHonor(p,op.on,op.tier);
     case 'weekReplay':return recordWeek(p,op,{ok:true,reward:0});

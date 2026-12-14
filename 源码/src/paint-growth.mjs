@@ -73,7 +73,7 @@ function bottom(c,v,y,text,action,value){
 }
 const cars=['枫糖野餐车','云朵咖啡车','蜂蜜邮差车','柚香温泉车','月光书屋车'];
 const rewards=['车票 ×20','撤回券','洗牌券','磁铁券','泊位券'];
-const goals=['主线通车','收集星星','答对一手挑战','收集彩色车皮','同色进阶答对'];
+const goals=['主线通车','收集星星','答对解谜题','收集彩色车皮','同色进阶答对'];
 function rewardIcon(c,j,x,y,size){
   if(j)return supplyIcon(c,['','undo','shuffle','magnet','bay'][j],x,y,size);
   c.save();c.translate(x,y);c.rotate(-.24);c.scale(size/40,size/40);
@@ -131,7 +131,7 @@ function friends(c,media,v,g,y,end,foot){
   keepsakeIcon(c,i,292,sy-9,Math.min(36,rowH*.17));
   label(c,a.keepsake,292,sy+15,11.5,full?leaf:inkSoft,{align:'center',max:105});
   if(full)h.push({x:239,y:row+rowH*.67,w:114,h:rowH*.33,action:'giftOpen',value:i});
-  const route=[['继续主线','play'],['去路线图摘星','map'],['去一手挑战','handBook',1],['去收集车皮','seeSkins','green'],['去同色进阶','handBook',69]][i];
+  const route=[['继续主线','play'],['去路线图摘星','map'],['去一步解谜','handBook',1],['去收集车皮','seeSkins','green'],['去同色进阶','handBook',69]][i];
   if(a.claimable)bottom(c,v,foot,'领取 '+a.claimable+' 份奖励'+(full?'和专属车皮':''),'heartClaim',a.color);
   else if(full)bottom(c,v,foot,a.skinOn?'查看专属车皮':'试穿专属车皮','friendCar',i);
   else bottom(c,v,foot,...route);
@@ -206,7 +206,7 @@ function weekly(c,media,v,g,y,end,foot){
   if(a.value>=2)line(c,88,cy,88+(a.value-1)*99.5,cy,'#8dbc9a',3);
   a.keys.concat(['','','']).slice(0,3).forEach((key,i)=>{
     const x=88+i*99.5,n=Number(key.slice(1));
-    const text=!key?'待盖章':key[0]==='s'?'第 '+n+' 站':key[0]==='d'?'每日加急':n>68?'进阶 '+(n-68):'一手 '+n;
+    const text=!key?'待盖章':key[0]==='s'?'第 '+n+' 站':key[0]==='d'?'每日加急':n>68?'进阶 '+(n-68):'入门 '+n;
     oval(c,x,cy,15,15,key?'#488668':'#efece3');
     if(key){line(c,x-6,cy,x-1,cy+5,'#fffef8',2.4);line(c,x-1,cy+5,x+7,cy-5,'#fffef8',2.4);}
     else label(c,i+1,x,cy,14,inkSoft,center);

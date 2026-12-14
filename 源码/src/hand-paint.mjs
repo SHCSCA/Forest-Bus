@@ -5,13 +5,15 @@ import {bookHeader,bookButton,ink,inkSoft,leaf,hairline} from './book-ui.mjs';
 import {bus,actor} from './paint-sprites.mjs';
 import {dayKey} from './game-date.mjs';
 import {emblem} from './challenge-icons.mjs';
-import {button,label,line,wood,rect,oval,skin,hint,warm,forest,arrow} from './paint-kit.mjs';
+import {honorPin} from './honor.mjs';
+import {growthView} from './growth-model.mjs';
+import {button,label,line,wood,rect,oval,skin,hint,warm,forest,arrow,pressScale} from './paint-kit.mjs';
 
 const center={align:'center',bold:true};
 const colorName={red:'红',yellow:'黄',blue:'蓝',green:'绿',purple:'紫'};
 const tags=['#235f58','#84492d'];
 function route(advanced){
-  return advanced?{start:69,count:33,name:'同色进阶'}:{start:1,count:68,name:'一手入门'};
+  return advanced?{start:69,count:33,name:'同色进阶'}:{start:1,count:68,name:'解谜入门'};
 }
 function todo(solved,first,count,after=first-1){
   for(let i=1;i<=count;i++){
@@ -21,6 +23,49 @@ function todo(solved,first,count,after=first-1){
 }
 function carName(car){
   return colorName[car.color]+'车 '+car.cap+'座';
+}
+
+function dailyContinue(saved){
+  if(!saved)return '';
+  if(saved.lost||!saved.remaining)return '查看未完成班次';
+  const t=Math.ceil(saved.remaining/1000);
+  return '继续调度  ·  '+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+}
+
+export function challengeHub(c,media,v){
+  const {stage,profile,hitboxes:h}=v;
+  const top=bookHeader(c,v,'车站挑战',[],'',null);
+  label(c,'加急班次每天零点换新  ·  周一开启新主题',187.5,top-22,12,inkSoft,{align:'center'});
+  const g=growthView(profile),week=g.weekly,done=profile.days.includes(dayKey());
+  const prize=busSkins.find(s=>s.story&&!profile.skins.unlocked.includes(s.id));
+  const intro=prize?.intro,show=prize||findSkin('night-yellow');
+  const needed=prize&&(intro||prize.advanced)-profile.oneHand.filter(id=>intro?id<=68:id>68).length;
+  const rows=[
+    ['daily',null,'每日加急',dailyContinue(v.dailyResume)||'3 分钟内送走全部乘客',done?'今日车票已领取':'今日首通至少领 20 张车票','#ffdfb5','#9c5129'],
+    ['handBook',prize&&!intro?69:1,'一步解谜','选对下一辆车，不耗体力',prize?'再答对 '+needed+' 道'+(intro?'入门':'进阶')+'题领典藏车皮':'已集齐五款典藏车皮','#f9ded5','#a04d3e'],
+    ['growth',1,'周主题',week.name+'  '+week.value+' / '+week.target,week.done?'本周已集章，查看荣誉车衣':'集周章，解锁荣誉车衣','#d8ecdc',leaf]
+  ];
+  const room=stage.dock+40-top,dy=Math.min(192,room/3.18),height=dy-16;
+  rows.forEach(([action,value,title,desc,reward,tint,color],i)=>{
+    const y=top+room/2+(i-1)*dy,scale=pressScale(h,action,value);
+    c.save();c.translate(187.5,y);c.scale(scale,scale);c.translate(-187.5,0);
+    rect(c,20,2-height/2,335,height,21,'#75553714');
+    rect(c,20,-height/2,335,height,21,'#fffefa',hairline);
+    const r=Math.min(45,height*.38),t=c.createLinearGradient(0,-r,0,r);
+    t.addColorStop(0,tint);t.addColorStop(1,'#fff9ec');oval(c,81,0,r,r,t);
+    if(!i){
+      actor(c,media,'red',69,r,r*2.1,'ticket');
+      c.save();c.translate(101,6);c.scale(1.45,1.45);emblem(c);c.restore();
+    }else if(i===1){
+      bus(c,media,{color:show.color,cap:4,dir:'right'},81,2,99,58,{plain:true,equipped:{[show.color]:show.id},shineAt:v.reduce?undefined:v.t});
+    }else honorPin(c,81,0,19,Math.min(3,g.honorLevel+1),v.reduce?undefined:v.t);
+    const gap=Math.min(29,height*.22);
+    label(c,title,144,-gap,19,ink,{bold:true,serif:true});
+    label(c,desc,144,1,13,inkSoft,{max:176});
+    label(c,reward,144,gap,12.5,color,{bold:true,max:180});
+    line(c,330,-5,335,0,'#ae9880',1.8);line(c,335,0,330,5,'#ae9880',1.8);
+    c.restore();h.push({x:20,y:y-height/2,w:335,h:height,action,value});
+  });
 }
 
 export function dailyIntro(c,media,v){
@@ -34,7 +79,7 @@ export function dailyIntro(c,media,v){
   oval(c,188,base,r*1.04,7,'#dcc8a957');
   actor(c,media,'red',190+r*.55,base,r,'stand',true);
   bus(c,media,{color:'green',dir:'right',cap:4},188-r*.27,base-r*.32,1.53*r,.78*r,{plain:true});
-  c.save();c.translate(188-r*.82,base-r*(.88+.024*Math.sin(3*time)));c.scale(1.45,1.45);emblem(c,true);c.restore();
+  c.save();c.translate(188-r*.82,base-r*(.88+.024*Math.sin(3*time)));c.scale(1.45,1.45);emblem(c);c.restore();
   label(c,'3 分钟内送走全部乘客',187.5,y+h*.45,22,ink,{...center,serif:true});
   label(c,'按队首乘客的颜色派车，车坐满就会出发。',187.5,y+h*.525,12.5,inkSoft,{align:'center'});
   const cy=y+h*.695;
@@ -42,7 +87,7 @@ export function dailyIntro(c,media,v){
   label(c,done?'今日车票已领取':'今日首通至少得 20 张车票',187.5,cy-h*.035,17,done?leaf:'#99512d',center);
   label(c,done?'可以再玩，重复通关不再发票':'接送贵宾、触发顺风绿波还能多拿车票',187.5,cy+h*.038,12,done?leaf:'#935a3c',{align:'center'});
   label(c,'开局免费，派车或超时后重开消耗 1 杯咖啡',187.5,y+h*.90,12,inkSoft,{align:'center'});
-  bookButton(c,v,done?'再玩一次 · 开始计时':'开始计时  ·  03:00',24,stage.dock+1,327,44,'dailyStart');
+  bookButton(c,v,dailyContinue(v.dailyResume)||(done?'再玩一次 · 开始计时':'开始计时  ·  03:00'),24,stage.dock+1,327,44,'dailyStart');
 }
 
 export function handBook(c,media,v){
@@ -53,7 +98,7 @@ export function handBook(c,media,v){
     const r=route(adv);
     return [r.name+'  '+tally(adv)+'/'+r.count,r.start];
   });
-  const top=bookHeader(c,v,'一手挑战',tabs,'handBook',start);
+  const top=bookHeader(c,v,'一步解谜',tabs,'handBook',start);
   const day=Math.floor((Date.now()+28800000)/86400000),daily=start+day%count;
   const y=top+13,room=stage.dock-y,brief=Math.min(151,room*.32);
   label(c,advanced?'两辆同色车，选几座才不会堵？':'只剩一个空位，该派哪辆车？',187.5,y+13,17,ink,{...center,serif:true});
@@ -155,7 +200,7 @@ export function handResultCard(c,v){
   const height=trial?235:374,y=(v.stage.h-height)/2;
   wood(c,21,y,333,height,14);
   button(c,h,'',307,y+14,30,29,'close',null,'cream','close');
-  label(c,trial?'试驾完成':complete?'全站已送达':correct?'这一手选对了！':'再想一想',43,y+36,22,correct?forest:'#91452e',{bold:true,serif:true});
+  label(c,trial?'试驾完成':complete?'全站已送达':correct?'这一步选对了！':'再想一想',43,y+36,22,correct?forest:'#91452e',{bold:true,serif:true});
   if(trial){
     label(c,trial.name+'  ·  '+trial.rarity,43,y+77,14,warm,{bold:true});
     label(c,'已完成一次接送，原穿戴与存档保持不变。',43,y+103,11,hint);

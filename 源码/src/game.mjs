@@ -1,4 +1,4 @@
-import {boardSignature,compatibleRun,levelForRun} from './saved-board.mjs';
+import {boardSignature,compatibleRun,levelForRun,matchBoard} from './saved-board.mjs';
 import {createSaveSession} from './save-session.mjs';
 import {starsFor,totalStars,shareTitle,lastBayCrisis,journeyStats} from './journey.mjs';
 import {mechanicAt,tutorialStep} from './tutorial.mjs';
@@ -64,7 +64,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   let homeShowcase=false,posterMode=false,landmarkFx=null,switchTicket=0;
   let decorVisit=null;
   let fxSample=null;
-  let runTimer=null,boardPauseAt=null;
+  let runTimer=null,boardPauseAt=null,pausedAt=null;
   let run=saves.disk.run,lastSavedState=null;
   run=compatibleRun(run,levels);
   let level=levels[0],state=initial(level),screen='splash',panel=null,parentPanel=null;
@@ -208,11 +208,17 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     });
   }
   function remember(force=false) {
-    if(screen!=='game'||practice||dailyKey)return;
-    if(lastSavedState===state&&!force||preferRecoveredRun())return;
+    if(screen!=='game'||practice)return;
+    if(lastSavedState===state&&!force||!dailyKey&&preferRecoveredRun())return;
     lastSavedState=state;
-    run={id:level.id,board:boardSignature(level),state,history:history.slice(-releaseConfig.historyLimit),timestamp:Date.now(),stats:{...stats,elapsedMs:Math.round(elapsedBefore+t-hudStarted)}};
-    if(runTimer)run.timer={remaining:runTimer.remaining,extensions:runTimer.extensions};
+    const current={id:level.id,board:boardSignature(level),state,history:history.slice(-releaseConfig.historyLimit),timestamp:Date.now(),
+      stats:{...stats,elapsedMs:Math.round(elapsedBefore+(pausedAt??t)-hudStarted)}};
+    if(runTimer)current.timer={remaining:runTimer.remaining,extensions:runTimer.extensions};
+    if(dailyKey){
+      if(dailyKey!==dayKey())return;
+      return saves.act({kind:'dailyPause',run:{...current,day:dailyKey}}).ok;
+    }
+    run=current;
     saves.field('run',run);
   }
   function preferRecoveredRun(){
@@ -273,25 +279,25 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     track('story_end',{scene:p.index,skipped:t<p.endAt});
     p.onClose?.();
   }
-  function begin(next,{isPractice=false,date='',resume=false,chapterScene=true,target=null,puzzle=null,weekly=''}={}) {
+  function begin(next,{isPractice=false,date='',resume=null,chapterScene=true,target=null,puzzle=null,weekly=''}={}) {
     abandonLostRun();
     attemptId++;buffered=null;pressed=null;lastFullSlot=0;
-    level=resume?levelForRun(next,run):next;
+    level=resume?levelForRun(next,resume):next;
     practice=isPractice;dailyKey=date;weekStart=weekly;
-    challenge=target;elapsedBefore=resume?(run?.stats?.elapsedMs||0):0;
+    challenge=target;elapsedBefore=resume?.stats?.elapsedMs||0;
     hand=puzzle;
-    state=hand?hand.state:resume&&run?.id===level.id?run.state:initial(level);
-    const timed=timedService(level,date,isPractice),savedTimer=resume?run?.timer:null;
+    state=hand?hand.state:resume?.state??initial(level);
+    const timed=timedService(level,date,isPractice),savedTimer=resume?.timer;
     runTimer=timed?{...restoreTimer(savedTimer),last:t,lastSaved:t,lastSecond:null,warned:false,warningAt:-Infinity}:null;
-    boardPauseAt=null;
+    boardPauseAt=pausedAt=null;
     if(level.id>=101||hasWorn(profile.skins.equippedByColor))preloadPack('line23');
     if(homeShowcase){homeShowcase=false;au.tour?.(0);}
-    history=resume&&run?.id===level.id && Array.isArray(run.history)?run.history:[];
+    history=resume?.history?.slice()??[];
     screen='game';panel=null;parentPanel=null;done=false;magnetPick=false;lostSelection=null;
     grant=null;adBusy=false;lastAction=t;hudStarted=t;idleRider=null;spoken=new Set();notice=null;caption=null;toastData=null;
     riderReaction=null;clue=null;hintIdleSince=t;autoHintTried=false;
     syncVisual();
-    stats=journeyStats(level,state,resume?run?.stats:null);
+    stats=journeyStats(level,state,resume?.stats);
     guide=tutorialStep(level,state);crisis=lastBayCrisis(level,state);
     au.hush();au.enter(level.theme);
     if(hand){guide=null;crisis=false;return;}
@@ -325,23 +331,26 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     host.preloadVoice(actualVoice());
     if(run) {
       const restart=run.restart;
-      begin(levels[run.id-1],{resume:!restart});
+      begin(levels[run.id-1],{resume:restart?null:run});
       if(restart)nudge('这一站的盘面已更新，从本站重新发车。',2300);
     }
     else begin(levels[profile.next-1]);
   }
   function toHome() {
-    const showDialect=!hand&&profile.cleared.includes(3)&&!prefs.dialectPromptSeen;
+    const showDialect=pausedAt===null&&!hand&&profile.cleared.includes(3)&&!prefs.dialectPromptSeen;
+    if(screen==='game'&&state.status==='playing'){
+      if(remember(true)===false){nudge('进度未能保存，请留在本局重试。');return;}
+      if(!saves.localOK)return;
+    }
     abandonLostRun();
     attemptId++;buffered=null;pressed=null;
     if(screen==='game'&&state.status==='lost'&&!practice&&!dailyKey)forget();
-    else if(screen==='game'&&state.status==='playing')remember(true);
     screen='home';panorama.center();decorVisit=null;run=compatibleRun(saves.disk.run,levels);panel=null;parentPanel=null;grant=null;adBusy=false;
     actions=[];visual.transit=[];visual.crossing=[];
-    notice=null;caption=null;riderReaction=null;clue=null;au.halt();au.enter(0);
+    notice=null;caption=null;riderReaction=null;clue=null;au.hush();au.stopEffects();au.station();
     if(hand||weekStart)practice=false;
     weekStart='';
-    hand=null;boardPauseAt=null;runTimer=null;
+    hand=null;boardPauseAt=pausedAt=null;runTimer=null;
     if(showDialect){prefs.dialectPromptSeen=true;saves.field('preferences',prefs,true);panel={name:'dialect'};}
   }
   function abandonLostRun() {
@@ -412,6 +421,20 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(!practice&&used&&!dailyKey&&!profile.cleared.includes(level.id)&&profile.streak)
       saves.act({kind:'resetStreak'});
     track('retry');begin(level,{isPractice:practice,date:dailyKey,chapterScene:false,target:challenge,weekly:weekStart});
+  }
+  function pauseGame(){
+    if(screen!=='game'||hand||panel||magnetPick||adBusy||interstitialBusy||!saves.localOK||state.status!=='playing')return;
+    updateTimer();
+    if(panel||!saves.localOK)return;
+    // 发车已在 apply 中完整结算。冻结表现层，取消尚未执行的道具请求。
+    pausedAt=t;buffered=null;
+    panel={name:'pause',protectedStop:!practice&&!dailyKey&&preferRecoveredRun()?saves.disk.run.id:0};
+  }
+  function resumeGame(){
+    shift+=Math.max(0,t-pausedAt);
+    pausedAt=null;t=advanceClock();
+    if(runTimer)runTimer.last=t;
+    hintIdleSince=t;released=null;panel=null;
   }
   function updateTimer(){
     if(!runTimer||screen!=='game')return;
@@ -872,6 +895,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       const event={kind:dailyKey?'daily':'win',id:level.id,day:dailyKey,stamp:dayKey(),uses:stats.uses,vip:state.vip,wave:state.waveEarned};
       settlement=saves.act(event);
       if(!dailyKey)forget();
+      else if(settlement.ok)saves.act({kind:'dailyPause',clear:dailyKey});
       if(!dailyKey&&level.id===85)preloadPack('line23');
     });
     if(!dailyKey&&settlement.ok)host.publishRank(profile.cleared.length,totalStars(profile));
@@ -947,6 +971,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(panel.scroll===0||panel.scroll===limit||Math.abs(panel.velocity)<.02)panel.velocity=0;
   }
   function panelExit() {
+    if(panel?.name==='pause'){resumeGame();return;}
     if(panel?.name==='growth'&&panel.gift){panel.gift=false;return;}
     if(panel?.name==='growth'&&(panel.receipt||panel.carPage)){panel.receipt=null;panel.carPage=false;return;}
     if(panel?.name==='handDone'){
@@ -983,9 +1008,9 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(next.readOnly){nudge('暂时无法读取，请保留游戏数据，稍后再试',3100);return;}
     attemptId++;pressed=null;actions=[];buffered=null;held=[];lastSavedState=null;
     saves=next;profile=next.disk.progress;prefs={...defaults,...next.disk.preferences};
-    au.halt();au.restore(next.disk.audio||{});au.enter(0);
+    au.halt();au.restore(next.disk.audio||{});au.station();
     panel=null;parentPanel=null;screen='home';hand=null;practice=false;dailyKey='';challenge=null;
-    run=compatibleRun(next.disk.run,levels);boardPauseAt=null;runTimer=null;
+    run=compatibleRun(next.disk.run,levels);boardPauseAt=pausedAt=null;runTimer=null;
     homeBackdrop=null;lastFrameWasHome=false;panorama.center();
     if(next.localOK)nudge('已读取本机进度 · 第 '+(run?.id||profile.next)+' 站',3400);
   }
@@ -1000,9 +1025,10 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     if(action!=='homeRider'&&action!=='rider')pendingReply=null;
     if(decorVisit&&action!=='returnDecor')decorVisit=null;
     switch(action) {
+      case 'challengeHub':panel={name:'challengeHub'};break;
       case 'growth':{
         if(screen==='game')toHome();
-        const back=panel?.name==='shop'?{...panel,back:null}:null;
+        const back=panel?.name==='challengeHub'?panel:panel?.name==='shop'?{...panel,back:null}:null;
         panel={name:'growth',tab:0,friend:0,back};
         handle('growthTab',Number.isInteger(value)?value:0);break;
       }
@@ -1082,7 +1108,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         break;
       }
       case 'handBook':{
-        const back=panel?.name==='growth'?panel:panel?.name==='handBook'?panel.back:null;
+        const back=panel?.name==='growth'||panel?.name==='challengeHub'?panel:panel?.name==='handBook'?panel.back:null;
         openHandBook(Number.isInteger(value)?value:hand?.id||1);
         if(back)panel.back=back;
         break;
@@ -1218,7 +1244,8 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         panel.scroll=clamp(mapNode(pilotFirst).y-31,0,mapEnd(layout,levels.length));break;
       case 'pickLevel':{
         const free=panel.free;
-        if(levels[value-1]&&(free||value<=profile.next||profile.cleared.includes(value)))begin(levels[value-1],{isPractice:free});
+        if(levels[value-1]&&(free||value<=profile.next||profile.cleared.includes(value)))
+          begin(levels[value-1],{isPractice:free,resume:!free&&run?.id===value&&!run.restart?run:null});
         break;
       }
       case 'settings':panel={name:'settings'};au.hush();break;
@@ -1280,11 +1307,13 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         else {panel.left=Math.max(0,panel.endAt-t);panel.paused=true;au.hush();}
         break;
       case 'close':panelExit();break;
-      case 'daily':panel={name:'dailyIntro'};break;
+      case 'daily':panel={name:'dailyIntro',back:panel?.name==='challengeHub'?panel:null};break;
       case 'dailyStart':{
         if(panel?.name!=='dailyIntro')break;
-        const date=dayKey();
-        begin(daily(date),{date});
+        const date=dayKey(),next=daily(date),paused=profile.dailyPause;
+        const saved=paused?.day===date?matchBoard(paused,next):null;
+        begin(next,{date,resume:saved?.restart?null:saved});
+        if(saved?.restart)nudge('今日题面已更新，本班免费重新发车。');
         break;
       }
       case 'shop':panel={name:'shop',page:0,tab:'decor',back:panel};break;
@@ -1404,11 +1433,20 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         if(!actions.length&&!visual.transit.length)apply(favor(level,state,value));
         else nudge('等这批乘客上完，再切换队伍。');
         break;
+      case 'pause':pauseGame();break;
+      case 'pauseHome':
+        if(panel?.name==='pause')toHome();
+        break;
       case 'restart':
-        if(state.status==='playing'&&state.moves>0&&panel?.name!=='restart'&&boardPauseAt===null){
-          panel={name:'restart',back:panel};break;
+        if(panel?.name==='pause')panel={name:'restart',back:panel};
+        else if(panel?.name==='lost'||panel?.name==='timeout')saves.batch(restartPaid);
+        break;
+      case 'restartYes':
+        if(panel?.name!=='restart'||pausedAt===null)break;
+        if(value==='infinite'&&profile.energy.infiniteUntil<=Date.now()){
+          nudge('无限咖啡已到期，请重新确认。');break;
         }
-        restartPaid();break;
+        saves.batch(restartPaid);break;
       case 'openbay': {
         if(value>state.bays.length){nudge('先打开第 '+(state.bays.length+1)+' 个泊位。');return;}
         if(state.status==='won')return;
@@ -1456,7 +1494,10 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       worldFx,stationVista,homeTime:worldFx.time,homeFps:perf.fps,fxSample:fxSample?.label??'',
       homePackState:packStates.worlds,linePackState:packStates.line23,
       voicePackState:packStates['voice-ext'],coffee:coffeeState(profile.energy,Date.now()),
-      timer:runTimer?{...runTimer}:null,boardPauseAt,
+      timer:runTimer?{...runTimer}:null,boardPauseAt,pausedAt,
+      dayExpired:pausedAt!==null&&dailyKey&&dailyKey!==dayKey(),
+      dailyResume:screen==='home'&&profile.dailyPause?.day===dayKey()
+        ?{remaining:profile.dailyPause.timer.remaining,lost:profile.dailyPause.state.status==='lost'}:null,
       challengeText:challenge?.type==='pk'?'好友纪录：'+recordText(challenge):challenge?'好友分享 · 独立试玩':'',
       notice:notice?.until>t?notice.text:'',chainNotice:notice?.style==='chain'?clamp((notice.until-t)/320):0,
       caption:caption?.until>t?caption.text:'',lastBay:ready.length===1?ready[0]:-1,
@@ -1592,7 +1633,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       if(hasWorn(profile.skins.equippedByColor)||profile.cleared.includes(85))preloadPack('line23');
     }
     updateTimer();
-    if(screen==='game'&&boardPauseAt===null) {
+    if(screen==='game'&&boardPauseAt===null&&pausedAt===null) {
       while(actions.length&&actions[0].at<=t){
         const action=actions.shift();try{action.fn();}catch(error){logGameError('game.feedback',error,{at:action.at});}
       }
@@ -1623,9 +1664,15 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
         particles.emit('weather',18+(Math.sin(t*.00079)+1)*162,layout.road-149,t,{seed:t*.01,scene:level.theme,color:level.theme>=3?'#fff0c6':'#f8e4ab'});
         weatherAt=t+142;
       }
-      au.mode(waveShown,state.bays.filter(Boolean).length===state.bays.length-1,state.moves>=2);
     }
     paceFrame(presented);
+    if(screen==='game'){
+      // 只有实际调度才带入节奏。面板、停手和结算都让出听觉空间，底拍不重置。
+      const playing=!panel&&!adBusy&&boardPauseAt===null&&state.status==='playing';
+      const active=playing&&state.moves>0&&(t-lastAction<4000||isAnimating());
+      au.mode(active&&waveShown,active&&state.bays.filter(Boolean).length===state.bays.length-1,
+        active&&state.moves>=2,!playing);
+    }
     au.tick();
     paint();
   }
@@ -1759,7 +1806,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       else if(panel)panelExit();
       else if(magnetPick)handle('cancelMagnet');
       else if(hand)handle(hand.design?'endDrive':'handBook');
-      else if(screen==='game')showMap();
+      else if(screen==='game'){t=advanceClock();pauseGame();}
       else if(onHomeScene()){decorVisit=null;panorama.setMode('overview',t,prefs.reduce);}
     } else if((key==='Enter'||key===' ')&&screen==='home'&&!panel)start();
   }));

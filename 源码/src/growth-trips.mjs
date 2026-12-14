@@ -11,7 +11,7 @@ export function weeklyTrip(p,week){
     const first=week.kind==='advanced'?69:1;
     const ids=Array.from({length:102-first},(_,i)=>first+i);
     const id=ids.find(n=>!p.oneHand.includes(n))??rotate(ids).find(n=>!week.keys.includes('h'+n));
-    return {label:(id>68?'进阶':'一手')+' · 第 '+(id>68?id-68:id)+' 题',action:'handStart',value:id};
+    return {label:(id>68?'进阶':'入门')+' · 第 '+(id>68?id-68:id)+' 题',action:'handStart',value:id};
   }
   const stop=rotate(p.cleared).find(id=>!week.keys.includes('s'+id));
   return stop?{label:'重温第 '+stop+' 站',action:'weekTrip',value:stop}:{label:'继续主线',action:'play'};
