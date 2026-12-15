@@ -104,7 +104,8 @@ for(const kind of ['web','wechat']){
     assert.ok(audio.cue('blue'));await flushed();
     const voice=.75*.6*bank.stationGain;
     assert.deepEqual(outputs.at(-1),[data['voice-human/blue.mp3'],voice]);
-    if(method!=='native')assert.equal(gains[1].value,2.2*.88*.44);
+    const backing=.8*10**(-1/20);
+    if(method!=='native')assert.equal(gains[1].value,backing*.91*.86);
     const currentVolume=()=>method==='decoded'?playing.gain.value:playing.volume;
     audio.configChange('voiceLevel',.3);
     assert.equal(currentVolume(),voice/2,'change the running voice without replaying it');
@@ -122,7 +123,7 @@ for(const kind of ['web','wechat']){
     assert.ok(audio.cue('blue',true,'dongbei'));await flushed();
     assert.deepEqual(outputs.at(-1),[data['voice-dongbei/blue.mp3'],voice]);
     playing.onended();
-    if(method!=='native')assert.equal(gains[1].value,2.2*.44);
+    if(method!=='native')assert.equal(gains[1].value,backing*.86);
     assert.ok(audio.chirp('blue',.5));await flushed();
     assert.deepEqual(outputs.at(-1),[data['calls/blue.mp3'],.75*bank.callGain*.5]);
     audio.configChange('voice',false);assert.equal(audio.cue('blue',true),false);

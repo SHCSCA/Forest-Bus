@@ -120,6 +120,8 @@ for(const kind of ['web','wechat'])for(const method of ['panner','merger','mono'
     place=far;engine.tick();assert.equal(level(),0);
     place=center;engine.tick();
     const before=level();
+    engine.configChange('fxLevel',.4);assert.equal(level(),before*.5);
+    engine.configChange('fxLevel',.8);assert.equal(level(),before);
     engine.configChange('volume',.375);assert.equal(level(),before*.5);
     assert.equal(saves.at(-1)[1].volume,.375);
     engine.configChange('fx',false);assert.equal(current().stopped,true);assert.equal(engine.vistaCue('wind',center),false);

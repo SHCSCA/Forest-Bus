@@ -247,7 +247,7 @@ function confirmRestart(c,v){
   ],{h:236});
 }
 function settings(c,v) {
-  const {audio,hitboxes,prefs}=v,h=467,y=(v.stage.h-h)/2;
+  const {audio,hitboxes,prefs}=v,h=491,y=(v.stage.h-h)/2;
   card(c,v,'车站设置',null,[],{h,close:true});
   button(c,hitboxes,'玩法说明',46,y+55,v.canRecommend?86:132,33,'guide');
   if(v.canRecommend)button(c,hitboxes,'推荐游戏',140,y+55,86,33,'recommend');
@@ -255,32 +255,31 @@ function settings(c,v) {
   label(c,'报站配音',47,y+105,13,warm,{bold:true});
   const styles=[['温柔女声','human'],['动物站铃','animal'],[v.voicePackState==='loading'?'下载中':v.voicePackState==='failed'?'重试方言':'东北老铁','dongbei']];
   styles.forEach(([text,key],i)=>button(c,hitboxes,text,46+i*92,y+115,89,30,'voiceStyle',key,prefs.voiceStyle===key?'main':'cream'));
-  const rows=[['背景音乐','music',audio.music],['车站报站','voice',audio.voice],['上客与接力音效','fx',audio.fx],['乘客叫声','calls',audio.calls],['减少动态','reduce',prefs.reduce],['操作震动','haptics',prefs.haptics]];
+  const rows=[['背景音乐','music',audio.music],['车站报站','voice',audio.voice],['操作音效','fx',audio.fx],['乘客叫声','calls',audio.calls],['减少动态','reduce',prefs.reduce],['操作震动','haptics',prefs.haptics]];
   rows.forEach(([text,key,value],i)=>{
-    const rowY=y+156+i*32+(i>2?17:0);
-    if(key==='music'||key==='voice'){
+    const rowY=y+156+i*34+(i>2?33:0);
+    if(key==='music'||key==='voice'||key==='fx'){
       const name=key+'Level',level=audio[name];
       label(c,text,48,rowY+14,13,warm,{bold:true});
       button(c,hitboxes,'－',127,rowY,34,27,name,-.1);
       label(c,Math.round(level*100)+'%',185,rowY+14,12,value?forest:hint,{align:'center',bold:true});
       button(c,hitboxes,'＋',209,rowY,34,27,name,.1);
       button(c,hitboxes,value?'开启':'关闭',251,rowY,69,27,'toggle',key,value?'main':'cream');
+      if(key==='fx'){
+        label(c,v.fxSample?'正在试听 · '+v.fxSample:'按键、上客和双车接力',48,rowY+47,11,hint,{max:193});
+        button(c,hitboxes,v.fxSample?'停止':'试听',251,rowY+34,69,26,'previewFx',null,value&&level&&audio.volume?'cream':'silent');
+      }
       return;
     }
-    if(key==='fx'){
-      label(c,text,48,rowY+8,13,warm,{bold:true});
-      label(c,v.fxSample?'正在试听 · '+v.fxSample:'按键 · 逐座上客 · 双车接力',48,rowY+25,10,hint,{max:126});
-      const available=audio.fx&&audio.volume>0;
-      button(c,hitboxes,v.fxSample?'停止':'试听',182,rowY,61,29,'previewFx',null,available?'cream':'silent');
-    }else label(c,text,48,rowY+12,13,warm,{bold:true});
+    label(c,text,48,rowY+12,13,warm,{bold:true});
     button(c,hitboxes,value?'开启':'关闭',251,rowY,69,26,'toggle',key,value?'main':'cream');
   });
-  label(c,'总音量',48,y+386,13,warm,{bold:true});
-  label(c,Math.round(audio.volume*100)+'%',185,y+386,12,warm,{align:'center',bold:true});
-  button(c,hitboxes,'－',228,y+370,42,29,'volume',-.1);
-  button(c,hitboxes,'＋',277,y+370,42,29,'volume',.1);
-  label(c,'水豚录音：斯坦·鲁尔曼 · 知识共享署名 4.0',187.5,y+419,10,hint,{align:'center'});
-  label(c,'森林巴士站 '+releaseConfig.version+'   ·   '+(v.saveStatus==='recovered'?'本机备份已恢复':'进度保存在本机'),187.5,y+441,10,hint,{align:'center'});
+  label(c,'总音量',48,y+410,13,warm,{bold:true});
+  label(c,Math.round(audio.volume*100)+'%',185,y+410,12,warm,{align:'center',bold:true});
+  button(c,hitboxes,'－',127,y+396,34,27,'volume',-.1);
+  button(c,hitboxes,'＋',209,y+396,34,27,'volume',.1);
+  label(c,'水豚录音：斯坦·鲁尔曼 · 知识共享署名 4.0',187.5,y+443,10,hint,{align:'center'});
+  label(c,'森林巴士站 '+releaseConfig.version+'   ·   '+(v.saveStatus==='recovered'?'本机备份已恢复':'进度保存在本机'),187.5,y+465,10,hint,{align:'center'});
 }
 
 function suggestions(c,v){

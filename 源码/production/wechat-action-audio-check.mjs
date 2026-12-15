@@ -68,6 +68,12 @@ for(const mode of ['missing','throw','no-oscillator','partial']){
   assert.ok(players.at(-2).playbackRate<1&&players.at(-1).playbackRate>1);
   assert.equal(tones.length,0);
   audio.configChange('volume',.4);assert.equal(players.at(-1).volume,.4*.8);
+  audio.configChange('fxLevel',.3);assert.equal(players.at(-1).volume,.4*.3);
+  assert.equal(audio.config.musicLevel,.8);
+  assert.equal(audio.config.voiceLevel,.6);
+  audio.configChange('fxLevel',0);assert.ok(players.every(p=>p.destroyed));
+  advance(500);audio.play('pop');assert.equal(players.length,8);
+  audio.configChange('fxLevel',.8);
   audio.configChange('fx',false);assert.ok(players.every(p=>p.destroyed));
   audio.play('pop');assert.equal(players.length,8);
   audio.configChange('fx',true);advance(500);audio.play('pop');

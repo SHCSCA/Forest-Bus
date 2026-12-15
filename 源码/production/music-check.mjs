@@ -82,7 +82,8 @@ for(const mode of ['full','no-filter','no-oscillator','no-ramp']){
     assert.ok(bass.at>=now&&lead.at<now+.15);
     assert.equal(bass.dest?.dest??null,mode==='full'||mode==='no-filter'?tracks[1]:tracks[0]);
     assert.ok(tracks[1].gain.value>.35&&tracks[3].gain.value>0,'audible mix before any moves');
-    assert.equal(tracks[3].gain.value,2.2*(board?.09:.47));
+    const trimDb=20*Math.log10(tracks[3].gain.value/engine.config.musicLevel);
+    assert.ok(Math.abs(trimDb+1)<1e-6,'home and chapter music must start at the same −1 dB trim');
     if(mode==='no-oscillator'||mode==='no-ramp'){
       for(const key of [bass,lead]){
         const samples=key.buffer.getChannelData(0);
@@ -122,9 +123,14 @@ for(const mode of ['full','no-filter','no-oscillator','no-ramp']){
   for(const section of [1,2,3,4,0]){
     engine.enter(section);stopped();chord(true);
     engine.mode(false,false,true);
-    assert.equal(tracks[3].gain.value,2.2*.24);assert.equal(tracks[2].gain.value,2.2*.30);
+    assert.equal(tracks[3].gain.value,gain);assert.ok(tracks[2].gain.value>0);
     engine.mode(true,false,true);
-    assert.equal(tracks[3].gain.value,2.2*.55);
+    assert.equal(tracks[3].gain.value,gain,'连发不改变主旋律的音量');
+    engine.cue('morning',true);
+    assert.ok(tracks[3].gain.value>=gain*.9,'连发报站时只轻微避让');
+    voiceOver();
+    engine.mode(false,false,false,true);
+    assert.equal(tracks[3].gain.value,gain,'故事面板不压低主旋律');
     engine.mode(false,false,false);
     assert.equal(tracks[2].gain.value,0);
     now+=.05;

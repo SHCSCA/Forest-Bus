@@ -1,4 +1,12 @@
-# 森林巴士站 3.9.2 源码
+# 森林巴士站 3.9.4 源码
+
+配乐输出统一降低 1 分贝，玩家设置百分比不变。音量回归仍按下列流程执行。
+
+## 3.9.3 小音箱与音量回归
+
+- `node production/music-balance-check.mjs` 检查五章 PCM 路径的首拍、小扬声器频段电平及不同派车状态的波动。配合 `node production/music-scenes-check.mjs` 验证五章乐谱、音乐与音效独立调节、写入及重启。
+- 运行 `node production/music-check.mjs`、`node production/audio-check.mjs`、`node production/wechat-action-audio-check.mjs`、`node production/vista-audio-check.mjs` 核对合成、原生音效、降级、暂停和系统中断。
+- 安卓真机验收时固定常用设备音量，检查初次触摸、车站进入第一章、第一次发车、连续派车、停手四秒、连发、报站和结算。调低操作音效时音乐及报站应维持原音量。重启后检查分项音量、静音和上次棋盘。离线滤波仅用于同段比较，实际机型仍需试听。
 
 ## 3.9.2 验收
 

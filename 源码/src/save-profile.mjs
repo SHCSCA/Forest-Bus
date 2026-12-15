@@ -97,7 +97,7 @@ export function cleanSettings(value, audio=false) {
     if(typeof value[key]==='boolean')out[key]=value[key];
   }
   if(!audio&&['human','animal','dongbei'].includes(value.voiceStyle))out.voiceStyle=value.voiceStyle;
-  if(audio)for(const key of ['volume','musicLevel','voiceLevel']){
+  if(audio)for(const key of ['volume','musicLevel','voiceLevel','fxLevel']){
     if(Number.isFinite(value[key]))out[key]=Math.max(0,Math.min(1,value[key]));
   }
   return out;

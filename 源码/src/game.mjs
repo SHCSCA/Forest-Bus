@@ -194,7 +194,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
   }
   function advanceFxSample(){
     if(!fxSample)return;
-    if(panel?.name!=='settings'||!au.config.fx||!au.config.volume||host.privacy?.needed){stopFxSample();return;}
+    if(panel?.name!=='settings'||!au.config.fx||!au.config.fxLevel||!au.config.volume||host.privacy?.needed){stopFxSample();return;}
     if(t<fxSample.next)return;
     const cue=fxSampleSteps[fxSample.index++];
     if(!cue){fxSample=null;return;}
@@ -1333,7 +1333,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
       case 'previewFx':
         if(panel?.name!=='settings')break;
         if(fxSample){stopFxSample();break;}
-        if(!au.config.fx){nudge('先开启上客与接力音效，再试听');break;}
+        if(!au.config.fx||!au.config.fxLevel){nudge('请开启操作音效并调高音效音量');break;}
         if(!au.config.volume){nudge('调高下方音量后即可试听');break;}
         au.hush();fxSample={index:0,next:t+70,label:'按键'};break;
       case 'toggle':
@@ -1343,7 +1343,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
 
         }
         break;
-      case 'volume':case 'musicLevel':case 'voiceLevel':{
+      case 'volume':case 'musicLevel':case 'voiceLevel':case 'fxLevel':{
         if(panel?.name!=='settings')break;
         const level=clamp(Math.round((au.config[action]+value)*100)/100);
         au.configChange(action,level);
@@ -1730,7 +1730,7 @@ export function createGame(host,levels,voiceText={},voiceDurations={}) {
     }
     paceFrame(presented);
     if(screen==='game'){
-      // 只有实际调度才带入节奏。面板、停手和结算都让出听觉空间，底拍不重置。
+      // 只有实际调度才带入节奏。开局、停手和连发都保持主旋律音量与底拍。
       const playing=!panel&&!adBusy&&boardPauseAt===null&&state.status==='playing';
       const active=playing&&state.moves>0&&(t-lastAction<4000||isAnimating());
       au.mode(active&&waveShown,active&&state.bays.filter(Boolean).length===state.bays.length-1,

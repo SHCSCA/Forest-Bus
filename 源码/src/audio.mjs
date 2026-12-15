@@ -20,7 +20,12 @@ const stationTune=[
 const stationRoots=[48,45,50,43,48,52,41,48,45,43,48,41,48,41,43,48];
 const hz=(n)=>440*2**((n-69)/12);
 const notes=[0,2,4,7,9,12];
-const defaultAudio={music:true,fx:true,voice:true,calls:true,volume:.75,musicLevel:.8,voiceLevel:.6};
+// 车站、五章依次排列。音名和节拍不变，长音、三角波与 PCM 按同一段旋律的外放听感校准。
+const leadTone=[1.55,1.84,1.98,1.66,1.03,1.18];
+const leadPCM=[1.48,1.52,1.62,1.37,.96,1.07];
+// 车站和关卡配乐统一衰减 1 dB，保留玩家已有的音量百分比。
+const musicTrim=10**(-1/20);
+const defaultAudio={music:true,fx:true,voice:true,calls:true,volume:.75,musicLevel:.8,voiceLevel:.6,fxLevel:.8};
 // 按原录音的实测差异补偿少数偏响或偏轻的片段，保留原有表情与自然起伏。
 const voiceTrim={
   animal:{morning:1.33,board:1.25,greenwave:1.72,lastbay:1.65,green:1.48,unlockbay:1.4,
@@ -31,7 +36,7 @@ function settings(saved={}){
   const next={...defaultAudio};
   for(const key of ['music','fx','voice'])if(typeof saved[key]==='boolean')next[key]=saved[key];
   next.calls=typeof saved.calls==='boolean'?saved.calls:next.voice;
-  for(const key of ['volume','musicLevel','voiceLevel']){
+  for(const key of ['volume','musicLevel','voiceLevel','fxLevel']){
     if(Number.isFinite(saved[key]))next[key]=Math.max(0,Math.min(1,saved[key]));
   }
   return next;
@@ -132,7 +137,7 @@ export function createAudio(host) {
     }
     const playing={gain};nativeActions.add(playing);
     try{
-      playing.clip=host.actionClip(path,config.volume*.8*gain,()=>nativeActions.delete(playing),rate);
+      playing.clip=host.actionClip(path,config.volume*config.fxLevel*gain,()=>nativeActions.delete(playing),rate);
       if(!playing.clip)nativeActions.delete(playing);
       return !!playing.clip;
     }catch(error){nativeActions.delete(playing);logGameError('audio.actionFile',error,{key});return false;}
@@ -141,24 +146,25 @@ export function createAudio(host) {
   function param(node,amount,ramp=.06) {
     const t=timer();
     if(!node)return;
-    if(node.gain.setTargetAtTime){
-      try{node.gain.setTargetAtTime(amount,t,ramp);return;}catch{}
+    if(!ramp||!node.gain.setTargetAtTime){
+      try{
+        node.gain.cancelScheduledValues?.(t);
+        if(node.gain.setValueAtTime){node.gain.setValueAtTime(amount,t);return;}
+      }catch{}
+      node.gain.value=amount;return;
     }
-    node.gain.value=amount;
+    try{node.gain.setTargetAtTime(amount,t,ramp);}catch{param(node,amount,0);}
   }
-  function mix() {
-    param(master,paused?0:config.volume);
-    // 报站由宿主直接播放，音乐才经过 master。两条路径的总音量都只计算一次。
-    // 连发时主旋律本身较响，只有此时为报站多留一些空间。结算不再叠两次衰减。
-    const damp=quiet?.77:announcement?(raised?.44:.88):1;
-    const bed=config.music&&running?config.musicLevel*2.75*damp*(tourWorld?.72:1):0;
-    const home=score<0;
-    const ease=!home&&!flow&&!raised&&!intense&&!quiet&&!announcement ? .36 : .10;
-    param(music,bed*(home?.38:intense?.54:.44),.11);
-    param(rhythm,bed*(raised?.44:intense?.32:flow?.30:0),ease);
-    param(lead,bed*(home?.47:raised?.55:flow?.24:.09),ease);
-    param(ambient,tourWorld&&config.music?config.musicLevel*.43:bed*(intense?.22:.33));
-    param(effects,config.fx?.8:0);
+  function mix(fresh=false) {
+    // 第一拍前设置好声道。停手、连发、候车区压力只改变节奏或配器，主旋律始终等响。
+    const fade=fresh?0:.055;
+    const bed=config.music&&running?config.musicLevel*musicTrim*(announcement?.91:1)*(tourWorld?.88:1):0;
+    param(master,paused?0:config.volume,fade);
+    param(music,bed*(score<0?.89:.86),fade);
+    param(lead,bed,fade);
+    param(rhythm,quiet?0:bed*(raised?.69:intense?.62:flow?.58:0),fresh?0:flow?.10:.34);
+    param(ambient,bed*(tourWorld?.47:.78),fade);
+    param(effects,config.fx?config.fxLevel:0,fade);
   }
   function unlock() {
     if(paused||host.audioBlocked?.())return;
@@ -198,9 +204,9 @@ export function createAudio(host) {
           envelope.linearRampToValueAtTime&&envelope.exponentialRampToValueAtTime);
         pcm=!!(context.createBuffer&&context.createBufferSource);
         synthReady=!!(tones&&pcm&&context.createBiquadFilter);
+        mix(true);
       }
       if(context.state!=='running') context.resume?.()?.catch?.(reportFailure('audio.resume'));
-      mix();
     } catch(error){logGameError('audio.engine',error);}
   }
   function note(dest,f,t,len,volume=0.16,wave='sine',end=f) {
@@ -214,6 +220,7 @@ export function createAudio(host) {
     const sustained=score<0&&(dest===lead||dest===music);
     e.gain.linearRampToValueAtTime(volume,start+(sustained?.025:.009));
     if(sustained)e.gain.exponentialRampToValueAtTime(volume*.23,start+len*.6);
+    else if(dest===lead)e.gain.exponentialRampToValueAtTime(volume*.24,start+len*.50);
     e.gain.exponentialRampToValueAtTime(.0001,start+len);
     startNode(o,dest,[e],start,start+len+.012);
   }
@@ -233,9 +240,8 @@ export function createAudio(host) {
     startNode(o,dest,[f,e],start,start+len+.012);
   }
   function key(dest,f,t,len,volume,wave='sine',end=f){
-    // 原版短拨弦的衰减比车站长音快。只补偿音符响度，保留原有音高、时值和报站增益。
-    const melodic=dest===lead||dest===music;
-    const level=score<0?.76:melodic?1.82:dest===rhythm?1.44:1;
+    const melody=dest===lead;
+    const level=melody?leadTone[score+1]:score<0?.86:dest===music?1.82:dest===rhythm?1.44:1;
     if(tones){
       try{return note(dest,f,t,len,volume*level,wave,end);}
       catch(error){if(!pcm)throw error;tones=false;logGameError('audio.piano',error);}
@@ -246,9 +252,9 @@ export function createAudio(host) {
     const sine=Math.sin(delta),cosine=Math.cos(delta);
     let x=1,y=0;
     const attack=score<0?525:198;
-    // BufferSource 的平方衰减比振荡器的短包络长，避免二次提亮。
+    const gain=melody?leadPCM[score+1]:1;
     for(let i=0;i<n;i++){
-      data[i]=volume*Math.min(1,i/attack)*(1-i/n)**2*y*(1+.18*x);
+      data[i]=volume*gain*Math.min(1,i/attack)*(1-i/n)**2*y*(1+.18*x);
       const nx=x*cosine-y*sine;
       y=y*cosine+x*sine;x=nx;
     }
@@ -275,11 +281,12 @@ export function createAudio(host) {
     const long=s.shape==='rhodes'||s.shape==='box';
     if(s.tune[index]>=0) {
       key(lead,pitch,t,long?.55:.24,.134,long?'sine':'triangle');
-      key(lead,pitch*(s.shape==='celesta'?3.02:2),t,.17,.030);
+      key(lead,pitch*(s.shape==='celesta'?3.02:2),t,.17,.046);
     }
     if(index%4===0){
       key(music,bass*.5,t,.41,.125,'triangle');
-      key(music,bass*.751,t+.014,.28,.049);
+      // 保留低音根音，把原五度伴音提高两个八度，小喇叭也能听清重拍。
+      key(music,bass*3.004,t+.014,.28,.045);
     }
     if(index%4===2) {
       key(music,bass*1.5,t,.22,.05);
@@ -328,13 +335,14 @@ export function createAudio(host) {
     } catch(error){musicRetryAt=timer()+2;logGameError('audio.music',error);}
   }
   function changeScene(nextScore){
-    if(score!==nextScore||!running){
+    const changed=score!==nextScore||!running;
+    if(changed){
       if(score<0)stationBeat=beat-beat%8;
       stopMusic(true);
       beat=nextScore<0?stationBeat:0;
     }
     clearVista();
-    score=nextScore;running=true;tourWorld=0;raised=false;intense=false;flow=false;quiet=false;mix();
+    score=nextScore;running=true;tourWorld=0;raised=false;intense=false;flow=false;quiet=false;mix(changed);
   }
   function enter(section){changeScene(musicScores[section]?section:0);}
   function station(){changeScene(-1);}
@@ -356,9 +364,10 @@ export function createAudio(host) {
     paused=value;
     if(value){hush();clearVista();stopEffects();stopMusic();}
     else next=timer()+.03;
-    mix();
+    mix(!value);
   }
   function configChange(key,value) {
+    const unmute=!config[key]&&value&&['music','musicLevel','volume','fx','fxLevel'].includes(key);
     config[key]=value;
     if((key==='music'||key==='musicLevel'||key==='volume')&&!value)stopMusic();
     if((key==='voice'||key==='voiceLevel')&&!value)stopAnnouncement();
@@ -366,21 +375,22 @@ export function createAudio(host) {
     if(key==='volume')animal?.stop?.setVolume?.(config.volume*animal.gain);
     if(key==='calls'&&!value)stopAnimal();
     if(key==='volume'&&!value)hush();
-    if((key==='fx'||key==='volume')&&!value){clearVista();stopEffects();}
-    else if(key==='volume'){
+    if((key==='fx'||key==='fxLevel'||key==='volume')&&!value){clearVista();stopEffects();}
+    else if(key==='volume'||key==='fxLevel'){
       updateVista();
-      for(const playing of nativeActions)playing.clip?.setVolume(value*.8*playing.gain);
+      for(const playing of nativeActions)playing.clip?.setVolume(config.volume*config.fxLevel*playing.gain);
     }
     host.set('audio',{...config});
-    mix();
+    mix(!!unmute);
   }
+  const vistaLevel=volume=>config.volume*volume*(config.fxLevel/defaultAudio.fxLevel);
   function vistaCue(name,where){
-    if(paused||!config.fx||!config.volume||!host.vistaClip)return false;
+    if(paused||!config.fx||!config.fxLevel||!config.volume||!host.vistaClip)return false;
     const locate=typeof where==='function'?where:()=>where;
     const placement=vistaMix(name,locate());
     if(!placement.volume)return false;
     vistaCues.get(name)?.clip?.stop();
-    const cue={locate,volume:config.volume*placement.volume,pan:placement.pan};
+    const cue={locate,volume:vistaLevel(placement.volume),pan:placement.pan};
     vistaCues.set(name,cue);
     cue.clip=host.vistaClip(name,cue.volume,cue.pan,()=>{if(vistaCues.get(name)===cue)vistaCues.delete(name);});
     return true;
@@ -388,7 +398,7 @@ export function createAudio(host) {
   function updateVista(){
     for(const [name,cue] of vistaCues){
       const {volume,pan}=vistaMix(name,cue.locate());
-      const next=config.volume*volume;
+      const next=vistaLevel(volume);
       if(Math.abs(cue.volume-next)<.0007&&Math.abs(cue.pan-pan)<.005)continue;
       cue.volume=next;cue.pan=pan;cue.clip?.setMix(next,pan);
     }
@@ -411,7 +421,7 @@ export function createAudio(host) {
     return true;
   }
   function play(key,info={}) {
-    if(!config.fx||!config.volume||paused)return;
+    if(!config.fx||!config.fxLevel||!config.volume||paused)return;
     const now=host.clock?host.clock()/1000:timer();
     const t=timer()+.001;
     const min=key==='board'?.062:key==='depart'||key==='ticket'?0:key==='pop'?.046:key==='blocked'?.24:.12;
@@ -535,8 +545,8 @@ export function createAudio(host) {
   function restore(saved){
     Object.assign(config,settings(saved));hush();
     if(!config.music||!config.musicLevel||!config.volume)stopMusic();
-    if(!config.fx||!config.volume){clearVista();stopEffects();}else{
-      updateVista();for(const playing of nativeActions)playing.clip?.setVolume(config.volume*.8*playing.gain);
+    if(!config.fx||!config.fxLevel||!config.volume){clearVista();stopEffects();}else{
+      updateVista();for(const playing of nativeActions)playing.clip?.setVolume(config.volume*config.fxLevel*playing.gain);
     }
     mix();
   }
